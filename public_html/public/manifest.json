@@ -1,0 +1,26 @@
+{
+    "name": "ERParts",
+    "short_name": "ERParts",
+    "description": "ERP para Oficinas Mecânicas e Autopeças",
+    "start_url": "/",
+    "display": "standalone",
+    "orientation": "portrait-primary",
+    "background_color": "#0f172a",
+    "theme_color": "#0f172a",
+    "lang": "pt-BR",
+    "icons": [
+        { "src": "/icons/icon-72.png",   "sizes": "72x72",   "type": "image/png" },
+        { "src": "/icons/icon-96.png",   "sizes": "96x96",   "type": "image/png" },
+        { "src": "/icons/icon-128.png",  "sizes": "128x128", "type": "image/png" },
+        { "src": "/icons/icon-144.png",  "sizes": "144x144", "type": "image/png" },
+        { "src": "/icons/icon-152.png",  "sizes": "152x152", "type": "image/png" },
+        { "src": "/icons/icon-192.png",  "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+        { "src": "/icons/icon-384.png",  "sizes": "384x384", "type": "image/png" },
+        { "src": "/icons/icon-512.png",  "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    ],
+    "shortcuts": [
+        { "name": "Nova OS",       "url": "/ordens-servico",  "icons": [{ "src": "/icons/shortcut-os.png",  "sizes": "96x96" }] },
+        { "name": "PDV",           "url": "/pdv",             "icons": [{ "src": "/icons/shortcut-pdv.png", "sizes": "96x96" }] },
+        { "name": "Agendamentos",  "url": "/agendamentos",    "icons": [{ "src": "/icons/shortcut-cal.png", "sizes": "96x96" }] }
+    ]
+}

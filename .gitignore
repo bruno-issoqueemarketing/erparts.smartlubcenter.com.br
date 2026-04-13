@@ -1,0 +1,9 @@
+# Hosting dirs (não fazem parte da aplicação)
+document_errors/
+logs/
+cgi-bin/
+private/
+stats/
+
+# Backups de banco (ficam no servidor, não no git)
+backups/
