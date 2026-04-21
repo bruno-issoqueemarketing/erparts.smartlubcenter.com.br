@@ -3,179 +3,417 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Romaneio PDV {{ $pdv->numero }}</title>
+    <title>Romaneio {{ $pdv->numero }}</title>
     <style>
-        *{box-sizing:border-box;margin:0;padding:0;}
-        body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#111827;font-size:13px;background:#fff;}
-        .page{max-width:780px;margin:0 auto;padding:24px;}
-        .header{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:14px;border-bottom:2px solid #e63946;margin-bottom:18px;}
-        .tag{font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#9ca3af;}
-        .romaneio-num{font-size:1.8rem;font-weight:800;color:#e63946;font-family:monospace;}
-        .grid-info{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;background:#f9fafb;padding:12px;border-radius:8px;margin-bottom:14px;}
-        .info-item .label{font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#9ca3af;display:block;}
-        .info-item .value{font-size:.86rem;font-weight:600;margin-top:2px;}
-        table{width:100%;border-collapse:collapse;margin-bottom:18px;}
-        th{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;padding:8px 10px;border-bottom:2px solid #e5e7eb;background:#f9fafb;text-align:left;}
-        td{padding:10px 10px;border-bottom:1px solid #f1f5f9;font-size:.86rem;vertical-align:middle;}
-        .check-box{width:20px;height:20px;border:2px solid #374151;border-radius:4px;display:inline-block;}
-        .avulso-tag{font-size:.65rem;background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:4px;font-weight:700;margin-left:4px;}
-        .footer{display:flex;justify-content:space-between;margin-top:24px;padding-top:14px;border-top:1px solid #e5e7eb;}
-        .assinatura{width:200px;border-top:1px solid #374151;text-align:center;padding-top:4px;font-size:.7rem;color:#6b7280;margin-top:40px;}
-        @media print{.no-print{display:none!important;}body{font-size:12px;}.page{padding:14px;}}
+        /* ── Reset ───────────────────────────────────────────── */
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        /* ── Cupom térmico: 80 mm ────────────────────────────── */
+        body {
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 11px;
+            color: #000;
+            background: #fff;
+            width: 302px;          /* 80 mm a 96 dpi */
+            margin: 0 auto;
+        }
+
+        .cupom {
+            width: 100%;
+            padding: 6px 4px;
+        }
+
+        /* ── Elementos base ──────────────────────────────────── */
+        .centro   { text-align: center; }
+        .direita  { text-align: right; }
+        .negrito  { font-weight: bold; }
+        .grande   { font-size: 13px; }
+        .pequeno  { font-size: 9px; }
+
+        .linha-sep {
+            border: none;
+            border-top: 1px dashed #000;
+            margin: 5px 0;
+        }
+        .linha-solida {
+            border: none;
+            border-top: 1px solid #000;
+            margin: 5px 0;
+        }
+
+        /* ── Cabeçalho empresa ───────────────────────────────── */
+        .empresa-nome {
+            font-size: 14px;
+            font-weight: bold;
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            line-height: 1.3;
+        }
+        .empresa-sub {
+            font-size: 9px;
+            text-align: center;
+            margin-top: 2px;
+        }
+
+        /* ── Título do cupom ─────────────────────────────────── */
+        .titulo-cupom {
+            font-size: 10px;
+            font-weight: bold;
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin: 4px 0;
+        }
+
+        /* ── Info linha ──────────────────────────────────────── */
+        .info-linha {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            line-height: 1.6;
+        }
+        .info-label { font-weight: bold; }
+
+        /* ── Tabela de itens ─────────────────────────────────── */
+        .item-bloco {
+            margin: 3px 0;
+            font-size: 10px;
+            line-height: 1.5;
+        }
+        .item-nome {
+            font-weight: bold;
+            word-break: break-word;
+        }
+        .item-cod {
+            font-size: 9px;
+            color: #333;
+        }
+        .item-prateleira {
+            font-size: 9px;
+        }
+        .item-valores {
+            display: flex;
+            justify-content: space-between;
+        }
+        .check-box {
+            display: inline-block;
+            width: 11px;
+            height: 11px;
+            border: 1.5px solid #000;
+            vertical-align: middle;
+            margin-right: 4px;
+            flex-shrink: 0;
+        }
+        .item-seq {
+            font-size: 9px;
+            font-weight: bold;
+        }
+        .avulso-tag {
+            font-size: 8px;
+            border: 1px solid #000;
+            padding: 0 2px;
+            margin-left: 2px;
+        }
+
+        /* ── Totais ──────────────────────────────────────────── */
+        .total-linha {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            line-height: 1.7;
+        }
+        .total-geral {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            font-weight: bold;
+            margin-top: 2px;
+        }
+
+        /* ── Pagamentos ──────────────────────────────────────── */
+        .pag-linha {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            line-height: 1.6;
+        }
+
+        /* ── Assinatura ──────────────────────────────────────── */
+        .assinatura-area {
+            margin-top: 16px;
+            text-align: center;
+            font-size: 9px;
+        }
+        .assinatura-linha {
+            border-top: 1px solid #000;
+            margin: 0 10px;
+            padding-top: 3px;
+        }
+
+        /* ── Rodapé ──────────────────────────────────────────── */
+        .rodape {
+            font-size: 9px;
+            text-align: center;
+            margin-top: 6px;
+            line-height: 1.5;
+        }
+
+        /* ── Barra de ações (apenas tela) ────────────────────── */
+        .barra-acoes {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            background: #1e2535;
+            color: #fff;
+            padding: 8px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: sans-serif;
+            font-size: 12px;
+            z-index: 999;
+        }
+        .barra-acoes button {
+            border: none;
+            padding: 5px 14px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 11px;
+            margin-left: 6px;
+        }
+        .btn-imprimir { background: #e63946; color: #fff; }
+        .btn-fechar   { background: rgba(255,255,255,.2); color: #fff; }
+
+        /* ── Medidas de impressão ────────────────────────────── */
+        @media print {
+            .barra-acoes { display: none !important; }
+            body {
+                width: 80mm;
+                margin: 0;
+                font-size: 10px;
+            }
+            .cupom { padding: 0 2mm; }
+            @page {
+                size: 80mm auto;
+                margin: 4mm 0;
+            }
+        }
     </style>
 </head>
 <body>
 
-<div class="no-print" style="background:#1e2535;color:#fff;padding:10px 20px;display:flex;justify-content:space-between;align-items:center;">
-    <span>Romaneio PDV — Separação de Peças</span>
-    <div style="display:flex;gap:8px;">
-        <button onclick="window.print()" style="background:#e63946;color:#fff;border:none;padding:6px 16px;border-radius:6px;cursor:pointer;font-size:.82rem;">🖨 Imprimir</button>
-        <button onclick="window.close()" style="background:rgba(255,255,255,.15);color:#fff;border:none;padding:6px 16px;border-radius:6px;cursor:pointer;font-size:.82rem;">Fechar</button>
+{{-- Barra de ações (só na tela) --}}
+<div class="barra-acoes">
+    <span>Romaneio {{ $pdv->numero }}</span>
+    <div>
+        <button class="btn-imprimir" onclick="window.print()">🖨 Imprimir</button>
+        <button class="btn-fechar"   onclick="window.close()">Fechar</button>
     </div>
 </div>
 
-<div class="page">
-    <div class="header">
-        <div>
-            <div style="font-size:1.1rem;font-weight:700;">{{ $pdv->empresa?->nome_fantasia ?? $pdv->empresa?->razao_social }}</div>
-            <div class="tag">Romaneio de Separação — Frente de Caixa</div>
-        </div>
-        <div style="text-align:right;">
-            <div class="romaneio-num">{{ $pdv->numero }}</div>
-            <div class="tag">{{ now()->format('d/m/Y H:i') }}</div>
-        </div>
-    </div>
+<div class="cupom" style="margin-top: 48px;">
 
-    <div class="grid-info">
-        <div class="info-item">
-            <span class="label">Cliente</span>
-            <span class="value">{{ $pdv->cliente?->nome_completo ?? 'Balcão' }}</span>
-        </div>
-        <div class="info-item">
-            <span class="label">Operador</span>
-            <span class="value">{{ $pdv->usuario?->nome_completo ?? '—' }}</span>
-        </div>
-        <div class="info-item">
-            <span class="label">Data / Hora</span>
-            <span class="value">{{ $pdv->created_at->format('d/m/Y H:i') }}</span>
-        </div>
-        @if($pdv->numero_pedido_compra)
-        <div class="info-item">
-            <span class="label">Pedido de Compra</span>
-            <span class="value" style="color:#e63946;">{{ $pdv->numero_pedido_compra }}</span>
-        </div>
-        @endif
-        <div class="info-item">
-            <span class="label">Total da Venda</span>
-            <span class="value" style="color:#e63946;">R$ {{ number_format($pdv->valor_total, 2, ',', '.') }}</span>
-        </div>
-        @if($pdv->observacoes)
-        <div class="info-item" style="grid-column:1/-1;">
-            <span class="label">Observações</span>
-            <span class="value">{{ $pdv->observacoes }}</span>
-        </div>
-        @endif
-    </div>
+    {{-- ── Cabeçalho da empresa ─────────────────────────── --}}
+    <div class="empresa-nome">{{ $pdv->empresa?->nome_fantasia ?? $pdv->empresa?->razao_social }}</div>
 
-    {{-- Produtos cadastrados --}}
+    @php
+        $empresa = $pdv->empresa;
+        $endereco = collect([
+            $empresa?->logradouro,
+            $empresa?->numero,
+            $empresa?->bairro,
+            $empresa?->cidade,
+            $empresa?->uf,
+        ])->filter()->implode(', ');
+    @endphp
+
+    @if($endereco)
+        <div class="empresa-sub">{{ $endereco }}</div>
+    @endif
+    @if($empresa?->telefone)
+        <div class="empresa-sub">Tel: {{ $empresa->telefone }}</div>
+    @endif
+    @if($empresa?->cnpj)
+        <div class="empresa-sub">CNPJ: {{ $empresa->cnpj }}</div>
+    @endif
+
+    <hr class="linha-solida" style="margin-top:6px;">
+
+    {{-- ── Título ────────────────────────────────────────── --}}
+    <div class="titulo-cupom">*** ROMANEIO DE SEPARAÇÃO ***</div>
+
+    <hr class="linha-sep">
+
+    {{-- ── Dados da venda ────────────────────────────────── --}}
+    <div class="info-linha">
+        <span class="info-label">Número:</span>
+        <span class="negrito">{{ $pdv->numero }}</span>
+    </div>
+    <div class="info-linha">
+        <span class="info-label">Data:</span>
+        <span>{{ $pdv->created_at->format('d/m/Y H:i') }}</span>
+    </div>
+    <div class="info-linha">
+        <span class="info-label">Operador:</span>
+        <span>{{ $pdv->usuario?->nome_completo ?? '—' }}</span>
+    </div>
+    <div class="info-linha">
+        <span class="info-label">Cliente:</span>
+        <span>{{ $pdv->cliente?->nome_completo ?? 'Balcão' }}</span>
+    </div>
+    @if($pdv->numero_pedido_compra)
+    <div class="info-linha">
+        <span class="info-label">Ped. Compra:</span>
+        <span class="negrito">{{ $pdv->numero_pedido_compra }}</span>
+    </div>
+    @endif
+
+    <hr class="linha-sep">
+
+    {{-- ── Produtos cadastrados ──────────────────────────── --}}
     @if($pdv->produtos->count() > 0)
-    <div class="tag" style="margin-bottom:8px;">Produtos cadastrados ({{ $pdv->produtos->count() }})</div>
-    <table>
-        <thead>
-            <tr>
-                <th style="width:36px;">#</th>
-                <th>Produto</th>
-                <th style="width:80px;">Código</th>
-                <th style="width:70px;text-align:center;">Qtd</th>
-                <th style="width:90px;text-align:right;">Unit.</th>
-                <th style="width:90px;text-align:right;">Total</th>
-                <th style="width:55px;text-align:center;">Separ.</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach($pdv->produtos as $i => $item)
-            <tr>
-                <td style="font-weight:700;color:#9ca3af;">{{ $i + 1 }}</td>
-                <td>
-                    <div style="font-weight:500;">{{ $item->produto?->titulo }}</div>
-                    @if($item->produto?->prateleira)
-                        <div style="font-size:.7rem;color:#9ca3af;">📍 Prateleira: {{ $item->produto->prateleira }}</div>
-                    @endif
-                </td>
-                <td style="font-family:monospace;font-size:.78rem;color:#374151;">{{ $item->produto?->codigo_fabricante ?? '—' }}</td>
-                <td style="text-align:center;font-weight:700;font-size:1.05rem;">{{ number_format($item->quantidade, 0, ',', '.') }}</td>
-                <td style="text-align:right;">R$ {{ number_format($item->preco_unitario, 2, ',', '.') }}</td>
-                <td style="text-align:right;font-weight:600;">R$ {{ number_format($item->subtotal, 2, ',', '.') }}</td>
-                <td style="text-align:center;"><span class="check-box"></span></td>
-            </tr>
-            @endforeach
-        </tbody>
-    </table>
-    @endif
+    <div class="titulo-cupom" style="letter-spacing:0;">ITENS ({{ $pdv->produtos->count() + $pdv->avulsos->count() }})</div>
+    <hr class="linha-sep">
 
-    {{-- Itens avulsos --}}
-    @if($pdv->avulsos->count() > 0)
-    <div class="tag" style="margin-bottom:8px;">Itens avulsos (sem cadastro) — {{ $pdv->avulsos->count() }}</div>
-    <table>
-        <thead>
-            <tr>
-                <th style="width:36px;">#</th>
-                <th>Descrição</th>
-                <th style="width:70px;text-align:center;">Qtd</th>
-                <th style="width:90px;text-align:right;">Unit.</th>
-                <th style="width:90px;text-align:right;">Total</th>
-                <th style="width:55px;text-align:center;">OK</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach($pdv->avulsos as $i => $item)
-            <tr style="background:#fffbeb;">
-                <td style="font-weight:700;color:#9ca3af;">{{ $i + 1 }}</td>
-                <td>{{ $item->descricao }} <span class="avulso-tag">AVULSO</span></td>
-                <td style="text-align:center;font-weight:700;">{{ number_format($item->quantidade, 0, ',', '.') }}</td>
-                <td style="text-align:right;">R$ {{ number_format($item->preco_unitario, 2, ',', '.') }}</td>
-                <td style="text-align:right;font-weight:600;">R$ {{ number_format($item->subtotal, 2, ',', '.') }}</td>
-                <td style="text-align:center;"><span class="check-box"></span></td>
-            </tr>
-            @endforeach
-        </tbody>
-    </table>
-    @endif
-
-    {{-- Totais --}}
-    <div style="background:#f9fafb;border-radius:8px;padding:12px 16px;max-width:320px;margin-left:auto;margin-bottom:20px;">
-        @php
-            $sub = $pdv->produtos->sum('subtotal') + $pdv->avulsos->sum('subtotal');
-        @endphp
-        <div style="display:flex;justify-content:space-between;font-size:.82rem;color:#6b7280;padding:3px 0;">
-            <span>Subtotal</span><span>R$ {{ number_format($sub, 2, ',', '.') }}</span>
-        </div>
-        @if($pdv->desconto > 0)
-        <div style="display:flex;justify-content:space-between;font-size:.82rem;color:#ef4444;padding:3px 0;">
-            <span>Desconto</span><span>- R$ {{ number_format($pdv->desconto, 2, ',', '.') }}</span>
-        </div>
-        @endif
-        @if($pdv->taxa_operadora > 0)
-        <div style="display:flex;justify-content:space-between;font-size:.82rem;color:#f59e0b;padding:3px 0;">
-            <span>Taxa Operadora</span><span>+ R$ {{ number_format($pdv->taxa_operadora, 2, ',', '.') }}</span>
-        </div>
-        @endif
-        <div style="height:1px;background:#e5e7eb;margin:6px 0;"></div>
-        <div style="display:flex;justify-content:space-between;font-weight:800;font-size:1rem;color:#e63946;">
-            <span>TOTAL</span><span>R$ {{ number_format($pdv->valor_total, 2, ',', '.') }}</span>
+    @foreach($pdv->produtos as $i => $item)
+    <div class="item-bloco">
+        <div style="display:flex;align-items:flex-start;gap:4px;">
+            <span class="check-box"></span>
+            <div style="flex:1;">
+                <div class="item-seq">{{ str_pad($i + 1, 2, '0', STR_PAD_LEFT) }}</div>
+                <div class="item-nome">{{ $item->produto?->titulo }}</div>
+                @if($item->produto?->codigo_fabricante)
+                <div class="item-cod">Cód: {{ $item->produto->codigo_fabricante }}</div>
+                @endif
+                @if($item->produto?->prateleira)
+                <div class="item-prateleira">📍 {{ $item->produto->prateleira }}</div>
+                @endif
+                <div class="item-valores">
+                    <span>{{ number_format($item->quantidade, 0, ',', '.') }} x R$ {{ number_format($item->preco_unitario, 2, ',', '.') }}</span>
+                    <span class="negrito">R$ {{ number_format($item->subtotal, 2, ',', '.') }}</span>
+                </div>
+            </div>
         </div>
     </div>
+    @if(!$loop->last || $pdv->avulsos->count() > 0)
+    <hr class="linha-sep" style="margin:3px 0;border-style:dotted;">
+    @endif
+    @endforeach
+    @endif
 
-    <div class="footer">
-        <div><div class="assinatura">Responsável pelo Almoxarifado</div></div>
-        <div><div class="assinatura">Caixa / Vendedor</div></div>
-        <div style="font-size:.65rem;color:#9ca3af;margin-top:50px;text-align:right;">
-            ERParts — {{ $pdv->numero }}<br>
-            {{ now()->format('d/m/Y H:i') }}
+    {{-- ── Itens avulsos ─────────────────────────────────── --}}
+    @foreach($pdv->avulsos as $i => $item)
+    @php $seq = $pdv->produtos->count() + $i + 1; @endphp
+    <div class="item-bloco">
+        <div style="display:flex;align-items:flex-start;gap:4px;">
+            <span class="check-box"></span>
+            <div style="flex:1;">
+                <div class="item-seq">{{ str_pad($seq, 2, '0', STR_PAD_LEFT) }}</div>
+                <div class="item-nome">
+                    {{ $item->descricao }}
+                    <span class="avulso-tag">AVULSO</span>
+                </div>
+                <div class="item-valores">
+                    <span>{{ number_format($item->quantidade, 0, ',', '.') }} x R$ {{ number_format($item->preco_unitario, 2, ',', '.') }}</span>
+                    <span class="negrito">R$ {{ number_format($item->subtotal, 2, ',', '.') }}</span>
+                </div>
+            </div>
         </div>
     </div>
+    @if(!$loop->last)
+    <hr class="linha-sep" style="margin:3px 0;border-style:dotted;">
+    @endif
+    @endforeach
+
+    <hr class="linha-solida">
+
+    {{-- ── Totais ─────────────────────────────────────────── --}}
+    @php $sub = $pdv->produtos->sum('subtotal') + $pdv->avulsos->sum('subtotal'); @endphp
+
+    <div class="total-linha">
+        <span>Subtotal</span>
+        <span>R$ {{ number_format($sub, 2, ',', '.') }}</span>
+    </div>
+    @if($pdv->desconto > 0)
+    <div class="total-linha">
+        <span>Desconto</span>
+        <span>- R$ {{ number_format($pdv->desconto, 2, ',', '.') }}</span>
+    </div>
+    @endif
+    @if($pdv->taxa_operadora > 0)
+    <div class="total-linha">
+        <span>Taxa Operadora</span>
+        <span>+ R$ {{ number_format($pdv->taxa_operadora, 2, ',', '.') }}</span>
+    </div>
+    @endif
+
+    <hr class="linha-sep">
+
+    <div class="total-geral">
+        <span>TOTAL</span>
+        <span>R$ {{ number_format($pdv->valor_total, 2, ',', '.') }}</span>
+    </div>
+
+    @if($pdv->pagamentos->count() > 0)
+    <hr class="linha-sep">
+    <div class="titulo-cupom" style="letter-spacing:0;font-size:9px;">PAGAMENTO</div>
+    @php
+        $labelTipo = [
+            'dinheiro'       => 'Dinheiro',
+            'pix'            => 'PIX',
+            'cartao_debito'  => 'Cartão Débito',
+            'cartao_credito' => 'Cartão Crédito',
+            'boleto'         => 'Boleto',
+            'cashback'       => 'Cashback',
+            'fiado'          => 'Fiado',
+            'vale_credito'   => 'Vale Crédito',
+        ];
+    @endphp
+    @foreach($pdv->pagamentos as $pag)
+    <div class="pag-linha">
+        <span>
+            {{ $labelTipo[$pag->tipo] ?? $pag->tipo }}
+            @if($pag->tipo === 'cartao_credito' && $pag->parcelas > 1)
+                {{ $pag->parcelas }}x
+            @endif
+            @if($pag->tipo === 'fiado' && $pag->vencimento_fiado)
+                ({{ \Carbon\Carbon::parse($pag->vencimento_fiado)->format('d/m/Y') }})
+            @endif
+        </span>
+        <span>R$ {{ number_format($pag->valor, 2, ',', '.') }}</span>
+    </div>
+    @endforeach
+    @endif
+
+    @if($pdv->observacoes)
+    <hr class="linha-sep">
+    <div style="font-size:9px;"><span class="negrito">Obs:</span> {{ $pdv->observacoes }}</div>
+    @endif
+
+    {{-- ── Assinatura ─────────────────────────────────────── --}}
+    <hr class="linha-sep" style="margin-top:14px;">
+    <div class="assinatura-area">
+        <div class="assinatura-linha">Separado por: ___________________</div>
+    </div>
+
+    {{-- ── Rodapé ──────────────────────────────────────────── --}}
+    <hr class="linha-sep" style="margin-top:10px;">
+    <div class="rodape">
+        ERParts — {{ $pdv->numero }}<br>
+        {{ now()->format('d/m/Y H:i') }}
+    </div>
+
+    {{-- Espaço final para corte do papel --}}
+    <div style="height:20px;"></div>
+
 </div>
 
-<script>window.addEventListener('load', () => window.print());</script>
+<script>
+    // Aguarda fontes e imprime automaticamente
+    window.addEventListener('load', () => {
+        setTimeout(() => window.print(), 400);
+    });
+</script>
+
 </body>
 </html>

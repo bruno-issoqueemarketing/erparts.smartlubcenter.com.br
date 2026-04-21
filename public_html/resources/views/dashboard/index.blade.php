@@ -52,7 +52,7 @@
         </div>
         <div>
             <div class="dash-kpi-label">Receita do Mês</div>
-            <div class="dash-kpi-value" style="font-size:1.2rem;">R$ {{ number_format($receitaMes, 2, ',', '.') }}</div>
+            <div class="dash-kpi-value" style="font-size:1.0rem;"><small>R$</small> {{ number_format($receitaMes, 2, ',', '.') }}</div>
         </div>
     </div>
 
@@ -61,8 +61,8 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="1.8"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
         </div>
         <div>
-            <div class="dash-kpi-label">Despesas do Mês</div>
-            <div class="dash-kpi-value" style="font-size:1.2rem;">R$ {{ number_format($despesaMes, 2, ',', '.') }}</div>
+            <div class="dash-kpi-label">Despesas </div>
+            <div class="dash-kpi-value" style="font-size:1.0rem;"><small>R$</small> {{ number_format($despesaMes, 2, ',', '.') }}</div>
         </div>
     </div>
 
@@ -72,8 +72,8 @@
         </div>
         <div>
             <div class="dash-kpi-label">Lucro Bruto</div>
-            <div class="dash-kpi-value" style="font-size:1.2rem;color:{{ $lucroBruto >= 0 ? '#111827' : '#e63946' }};">
-                R$ {{ number_format($lucroBruto, 2, ',', '.') }}
+            <div class="dash-kpi-value" style="font-size:1.0rem;color:{{ $lucroBruto >= 0 ? '#111827' : '#e63946' }};">
+                <small>R$</small> {{ number_format($lucroBruto, 2, ',', '.') }}
             </div>
         </div>
     </div>
@@ -93,7 +93,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
         </div>
         <div>
-            <div class="dash-kpi-label">Agendamentos Hoje</div>
+            <div class="dash-kpi-label">Agenda Hoje</div>
             <div class="dash-kpi-value">{{ $agendamentosHoje }}</div>
         </div>
     </div>
@@ -167,6 +167,19 @@
                     <div id="vendas-qtd" style="font-size:1.5rem;font-weight:800;color:#8b5cf6;">{{ $vendasHojeQtd }}</div>
                 </div>
             </div>
+
+            {{-- Vendas em aberto --}}
+            <div id="vendas-abertas-wrap" style="margin-top:12px;padding:10px 14px;border-radius:8px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);display:{{ $vendasHojeAbertas > 0 ? 'flex' : 'none' }};align-items:center;justify-content:space-between;gap:8px;">
+                <div style="display:flex;align-items:center;gap:7px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    <span style="font-size:.78rem;color:#92400e;font-weight:600;">Vendas em aberto</span>
+                    <span style="font-size:.72rem;color:#6b7280;">(fiado / pendente de pagamento)</span>
+                </div>
+                <a href="{{ route('caixa.index') }}" style="font-size:.78rem;font-weight:700;color:#f59e0b;text-decoration:none;white-space:nowrap;">
+                    <span id="vendas-abertas">{{ $vendasHojeAbertas }}</span> venda(s) →
+                </a>
+            </div>
+
             <div id="vendas-rodape" style="font-size:.72rem;color:#9ca3af;text-align:center;margin-top:8px;"></div>
         </div>
     </div>
@@ -399,6 +412,11 @@ async function carregarWidget(widget, periodo, inicio = null, fim = null) {
         document.getElementById('vendas-ticket').textContent = 'R$ ' + parseFloat(json.ticket ?? 0).toFixed(2).replace('.',',');
         document.getElementById('vendas-qtd').textContent    = json.qtd ?? 0;
         document.getElementById('vendas-rodape').textContent = json.periodo ?? '';
+
+        const abertas = parseInt(json.abertas ?? 0);
+        const wrap    = document.getElementById('vendas-abertas-wrap');
+        document.getElementById('vendas-abertas').textContent = abertas;
+        wrap.style.display = abertas > 0 ? 'flex' : 'none';
     }
 }
 

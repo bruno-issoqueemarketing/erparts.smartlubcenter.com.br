@@ -39,7 +39,55 @@ class DashboardController extends Controller
             ->whereYear('data_vencimento', now()->year)
             ->sum('valor');
 
-        $lucroBruto = $receitaMes - $despesaMes;
+        // ── Lucro Bruto = Receita − CMV (custo das mercadorias vendidas) ──
+        //
+        // Regra: só entra no CMV o produto de uma venda que JÁ gerou receita
+        // no mês (mesmos critérios usados em $receitaMes).
+        //
+        // PDV: finalizados neste mês (via financeiro receber/pago OU diretamente)
+        $pdvIdsNoMes = DB::table('financeiro')
+            ->where('empresa_id', $empresaId)
+            ->where('tipo', 'receber')
+            ->where('status', 'pago')
+            ->where('origem', 'pdv')
+            ->whereMonth('data_vencimento', now()->month)
+            ->whereYear('data_vencimento',  now()->year)
+            ->distinct()
+            ->pluck('origem_id');
+
+        // Fallback: PDVs finalizados por created_at (quando não geram financeiro)
+        $pdvIdsFallback = DB::table('pdv')
+            ->where('empresa_id', $empresaId)
+            ->where('status', 'finalizado')
+            ->whereMonth('created_at', now()->month)
+            ->whereYear('created_at',  now()->year)
+            ->pluck('id');
+
+        $pdvIdsParaCmv = $pdvIdsNoMes->merge($pdvIdsFallback)->unique()->values();
+
+        $cmvPdv = $pdvIdsParaCmv->isEmpty() ? 0.0 : (float) DB::table('pdv_produto as pp')
+            ->join('produto as pr', 'pr.id', '=', 'pp.produto_id')
+            ->whereIn('pp.pdv_id', $pdvIdsParaCmv)
+            ->sum(DB::raw('pp.quantidade * pr.preco_custo'));
+
+        // OS: apenas OS que têm financeiro receber/pago neste mês
+        $osIdsNoMes = DB::table('financeiro')
+            ->where('empresa_id', $empresaId)
+            ->where('tipo', 'receber')
+            ->where('status', 'pago')
+            ->where('origem', 'os')
+            ->whereMonth('data_vencimento', now()->month)
+            ->whereYear('data_vencimento',  now()->year)
+            ->distinct()
+            ->pluck('origem_id');
+
+        $cmvOs = $osIdsNoMes->isEmpty() ? 0.0 : (float) DB::table('ordem_servico_produto as osp')
+            ->join('produto as pr', 'pr.id', '=', 'osp.produto_id')
+            ->whereIn('osp.os_id', $osIdsNoMes)
+            ->sum(DB::raw('osp.quantidade * pr.preco_custo'));
+
+        $cmvMes     = $cmvPdv + $cmvOs;
+        $lucroBruto = (float) $receitaMes - $cmvMes;
 
         // ── Contas a receber vencidas ──────────────────────────────────────
         $contasVencidas = Financeiro::where('empresa_id', $empresaId)
@@ -83,9 +131,9 @@ class DashboardController extends Controller
             : 0;
 
         // ── Vendas hoje (PDV + OS pagas) ───────────────────────────────────
-        [$vendasHojeTotal, $vendasHojeTicket, $vendasHojeQtd] = $empresaId
+        [$vendasHojeTotal, $vendasHojeTicket, $vendasHojeQtd, $vendasHojeAbertas] = $empresaId
             ? $this->calcularVendas($empresaId, today(), today())
-            : [0, 0, 0];
+            : [0, 0, 0, 0];
 
         // ── Gráfico: entradas x saídas dos últimos 6 meses ────────────────
         $graficoMeses = collect();
@@ -134,7 +182,7 @@ class DashboardController extends Controller
             'osEmAberto', 'receitaMes', 'despesaMes', 'lucroBruto',
             'contasVencidas', 'agendamentosHoje', 'estoqueBaixo',
             'estoqueBaixoItens', 'semEstoqueItens', 'semEstoqueTotal',
-            'contasPagarHoje', 'vendasHojeTotal', 'vendasHojeTicket', 'vendasHojeQtd',
+            'contasPagarHoje', 'vendasHojeTotal', 'vendasHojeTicket', 'vendasHojeQtd', 'vendasHojeAbertas',
             'graficoMeses', 'maisProdutosVendidos', 'osporStatus'
         ));
     }
@@ -215,12 +263,13 @@ class DashboardController extends Controller
         $empresaId = $this->empresaId();
         [$inicio, $fim] = $this->resolverPeriodo($request);
 
-        [$total, $ticket, $qtd] = $this->calcularVendas($empresaId, $inicio, $fim);
+        [$total, $ticket, $qtd, $abertas] = $this->calcularVendas($empresaId, $inicio, $fim);
 
         return response()->json([
             'total'   => $total,
             'ticket'  => $ticket,
             'qtd'     => $qtd,
+            'abertas' => $abertas,
             'periodo' => Carbon::parse($inicio)->format('d/m/Y') . ' — ' . Carbon::parse($fim)->format('d/m/Y'),
         ]);
     }
@@ -259,44 +308,42 @@ class DashboardController extends Controller
 
     private function calcularVendas(int $empresaId, $inicio, $fim): array
     {
-        // PDV finalizados
-        $pdvTotal = (float) Pdv::where('empresa_id', $empresaId)
-            ->where('status', 'finalizado')
-            ->whereBetween('created_at', [
-                Carbon::parse($inicio)->startOfDay(),
-                Carbon::parse($fim)->endOfDay(),
-            ])
-            ->sum('valor_total');
+        $inicioDt = Carbon::parse($inicio)->startOfDay();
+        $fimDt    = Carbon::parse($fim)->endOfDay();
 
-        $pdvQtd = Pdv::where('empresa_id', $empresaId)
+        // ── PDV finalizados no período ────────────────────────────────────
+        $pdvBase = Pdv::where('empresa_id', $empresaId)
             ->where('status', 'finalizado')
-            ->whereBetween('created_at', [
-                Carbon::parse($inicio)->startOfDay(),
-                Carbon::parse($fim)->endOfDay(),
-            ])
+            ->whereBetween('created_at', [$inicioDt, $fimDt]);
+
+        $pdvTotal = (float) (clone $pdvBase)->sum('valor_total');
+        $pdvQtd   = (clone $pdvBase)->count();
+
+        // ── OS pagas no período ───────────────────────────────────────────
+        // Usa COUNT(DISTINCT origem_id) para não duplicar OS com parcelas
+        // múltiplas pagas no mesmo período.
+        $osBase = Financeiro::where('empresa_id', $empresaId)
+            ->where('tipo', 'receber')
+            ->where('status', 'pago')
+            ->where('origem', 'os')
+            ->whereBetween('data_pagamento', [$inicio, $fim]);
+
+        $osTotal = (float) (clone $osBase)->sum('valor');
+        $osQtd   = (clone $osBase)->count(DB::raw('DISTINCT origem_id'));
+
+        // ── PDV em aberto (fiado / pendente) no período ───────────────────
+        $pdvAbertas = Pdv::where('empresa_id', $empresaId)
+            ->where('status', 'aberto')
+            ->whereBetween('created_at', [$inicioDt, $fimDt])
             ->count();
 
-        // OS com pagamento recebido no período
-        $osTotal = (float) Financeiro::where('empresa_id', $empresaId)
-            ->where('tipo', 'receber')
-            ->where('status', 'pago')
-            ->where('origem', 'os')
-            ->whereBetween('data_pagamento', [$inicio, $fim])
-            ->sum('valor');
+        $total  = $pdvTotal + $osTotal;
+        $qtd    = $pdvQtd + $osQtd;
 
-        $osQtd = Financeiro::where('empresa_id', $empresaId)
-            ->where('tipo', 'receber')
-            ->where('status', 'pago')
-            ->where('origem', 'os')
-            ->whereBetween('data_pagamento', [$inicio, $fim])
-            ->distinct('origem_id')
-            ->count('origem_id');
-
-        $total = $pdvTotal + $osTotal;
-        $qtd   = $pdvQtd + $osQtd;
+        // Ticket médio: valor médio por transação (PDV + OS distintos)
         $ticket = $qtd > 0 ? round($total / $qtd, 2) : 0;
 
-        return [$total, $ticket, $qtd];
+        return [$total, $ticket, $qtd, $pdvAbertas];
     }
 
     private function resolverPeriodo(Request $request): array

@@ -103,7 +103,7 @@ class MovimentacaoEstoque extends Model
         'tipo', 'origem', 'origem_id',
         'quantidade', 'preco_unitario',
         'saldo_anterior', 'saldo_posterior',
-        'usuario_id', 'observacao',
+        'usuario_id', 'observacao', 'numero_referencia',
     ];
 
     protected $casts = [

@@ -121,9 +121,19 @@
                 <td class="num-col">{{ $i + 1 }}</td>
                 <td>
                     <div style="font-weight:500;">{{ $item->descricao }}</div>
-                    @if($item->produto?->codigo_fabricante)
-                        <div style="font-size:.72rem;color:#9ca3af;font-family:monospace;">Cód: {{ $item->produto->codigo_fabricante }}</div>
-                    @endif
+                    @php
+                        $prateleira = $item->produto?->estoques->first()?->prateleira;
+                    @endphp
+                    <div style="display:flex;align-items:center;gap:10px;margin-top:3px;flex-wrap:wrap;">
+                        @if($item->produto?->codigo_fabricante)
+                            <span style="font-size:.72rem;color:#9ca3af;font-family:monospace;">Cód: {{ $item->produto->codigo_fabricante }}</span>
+                        @endif
+                        @if($prateleira)
+                            <span style="font-size:.72rem;font-weight:700;background:#fef9c3;color:#713f12;border:1px solid #fde047;padding:1px 7px;border-radius:4px;font-family:monospace;">
+                                📦 {{ $prateleira }}
+                            </span>
+                        @endif
+                    </div>
                     @if(str_contains(strtolower($item->descricao), 'avulso'))
                         <span class="urgente-tag">Avulso</span>
                     @endif

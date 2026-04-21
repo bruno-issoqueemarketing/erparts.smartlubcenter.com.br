@@ -14,15 +14,7 @@
     {{-- Logo + nome --}}
     <div class="sidebar-brand">
         <a href="{{ route('dashboard') }}" class="sidebar-brand__link">
-            <div class="sidebar-brand__mark">
-                <svg width="28" height="28" viewBox="0 0 36 36" fill="none">
-                    <rect width="36" height="36" rx="10" fill="#e63946"/>
-                    <path d="M8 10h12a6 6 0 010 12H8V10z" fill="white" opacity=".9"/>
-                    <path d="M14 22h10a4 4 0 010 8H14v-8z" fill="white" opacity=".6"/>
-                    <circle cx="27" cy="12" r="3" fill="white" opacity=".4"/>
-                </svg>
-            </div>
-            <span class="sidebar-brand__name">ERParts</span>
+            <img src="{{ asset('images/logotipo.png') }}" alt="ERParts" class="sidebar-brand__logo">
         </a>
         <button class="sidebar-toggle" id="sidebar-close" aria-label="Fechar menu">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -83,17 +75,47 @@
         </a>
         @endif
 
-        @if($user->temAcesso('orcamento'))
-        <a href="{{ route('orcamentos.index') }}" class="nav-item {{ $ativo('orcamentos') }}">
-            @include('components.sidebar.icon', ['icon' => 'file-text'])
-            <span>Orçamentos</span>
+        <a href="{{ route('vendas.index') }}" class="nav-item {{ $ativo('vendas') }}">
+            @include('components.sidebar.icon', ['icon' => 'trending-up'])
+            <span>Vendas</span>
         </a>
+
+        @if($user->temAcesso('orcamento'))
+        <div class="nav-group {{ str_starts_with($routeName, 'orcamentos') ? 'nav-group--open' : '' }}">
+            <button class="nav-item nav-item--parent {{ str_starts_with($routeName, 'orcamentos') ? 'nav-item--active' : '' }}"
+                    data-submenu="sub-orcamentos">
+                @include('components.sidebar.icon', ['icon' => 'file-text'])
+                <span>Orçamentos</span>
+                <svg class="nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M6 9l6 6 6-6"/>
+                </svg>
+            </button>
+            <div class="nav-submenu" id="sub-orcamentos">
+                <a href="{{ route('orcamentos.index') }}"          class="nav-subitem {{ $ativo('orcamentos.index') }}">Lista de Orçamentos</a>
+                <a href="{{ route('orcamentos.cotacao-online') }}" class="nav-subitem {{ $ativo('orcamentos.cotacao-online') }}">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="#25d366" style="vertical-align:-1px;margin-right:2px;"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+                    Cotação Online
+                </a>
+            </div>
+        </div>
         @endif
 
         @if($user->temAcesso('agendamento'))
         <a href="{{ route('agendamentos.index') }}" class="nav-item {{ $ativo('agendamentos') }}">
             @include('components.sidebar.icon', ['icon' => 'calendar'])
             <span>Agendamentos</span>
+        </a>
+        @endif
+
+        <a href="{{ route('almoxarifado.index') }}" class="nav-item {{ $ativo('almoxarifado') }}">
+            @include('components.sidebar.icon', ['icon' => 'package'])
+            <span>Almoxarifado</span>
+        </a>
+
+        @if($user->temAcesso('produto'))
+        <a href="{{ route('movimentacoes.index') }}" class="nav-item {{ $ativo('movimentacoes') }}">
+            @include('components.sidebar.icon', ['icon' => 'arrow-left-right'])
+            <span>Movimentações</span>
         </a>
         @endif
 
@@ -289,6 +311,7 @@
                 <a href="{{ route('config.permissoes') }}" class="nav-subitem">Permissões</a>
                 <a href="{{ route('config.whatsapp') }}"   class="nav-subitem">WhatsApp</a>
                 <a href="{{ route('config.smtp') }}"       class="nav-subitem">E-mail SMTP</a>
+                <a href="{{ route('config.fiscal') }}"     class="nav-subitem {{ $ativo('config.fiscal') }}">Configuração Fiscal</a>
                 <a href="{{ route('config.woocommerce') }}" class="nav-subitem {{ $ativo('config.woocommerce') }}">WooCommerce</a>
                 <a href="{{ route('config.backups') }}"    class="nav-subitem">Backups</a>
                 <a href="{{ route('config.logs') }}"       class="nav-subitem {{ $ativo('config.logs') }}">Log de Usuários</a>
@@ -300,7 +323,7 @@
 
     {{-- Versão --}}
     <div class="sidebar-footer">
-        <span class="sidebar-footer__version">ERParts v1.0</span>
+        <span class="sidebar-footer__version">ERParts v{{ config('app.version') }}</span>
     </div>
 
 </aside>

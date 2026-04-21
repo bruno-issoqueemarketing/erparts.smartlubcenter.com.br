@@ -410,9 +410,10 @@ function abrirMenuPc(event, id, nome, qtdLancamentos) {
     let left = rect.right - menuW;
     if (left < 8) left = 8;
     if (top + 110 > window.innerHeight - 8) top = rect.top - 110 - 6;
-    menu.style.top     = top + 'px';
-    menu.style.left    = left + 'px';
-    menu.style.display = 'block';
+    menu.style.top           = top + 'px';
+    menu.style.left          = left + 'px';
+    menu.style.display       = 'flex';
+    menu.style.flexDirection = 'column';
 }
 
 function fecharMenuPc() { document.getElementById('menu-pc-global').style.display = 'none'; }

@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\TrocarEmpresaController;
+use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Auth\NewPasswordController;
 
 // Controllers — Módulos
 use App\Http\Controllers\Dashboard\DashboardController;
@@ -22,8 +24,10 @@ use App\Http\Controllers\Produto\ProdutoExportacaoController;
 use App\Http\Controllers\Servico\ServicoController;
 use App\Http\Controllers\OrdemServico\OrdemServicoController;
 use App\Http\Controllers\Almoxarifado\AlmoxarifadoController;
+use App\Http\Controllers\Estoque\MovimentacoesController;
 use App\Http\Controllers\Pdv\PdvController;
 use App\Http\Controllers\Orcamento\OrcamentoController;
+use App\Http\Controllers\Orcamento\CotacaoOnlineController;
 use App\Http\Controllers\Agendamento\AgendamentoController;
 use App\Http\Controllers\Tecnico\TecnicoController;
 use App\Http\Controllers\Financeiro\ContasPagarController;
@@ -33,6 +37,7 @@ use App\Http\Controllers\Financeiro\OperadoraCartaoController;
 use App\Http\Controllers\Financeiro\ContasBancariasController;
 use App\Http\Controllers\Compras\ComprasController;
 use App\Http\Controllers\Compras\EncomendaController;
+use App\Http\Controllers\Vendas\VendasController;
 use App\Http\Controllers\Fiscal\NomenclaturaController;
 use App\Http\Controllers\Garantia\GarantiaController;
 use App\Http\Controllers\Relatorios\RelatoriosController;
@@ -43,6 +48,7 @@ use App\Http\Controllers\Configuracoes\UsuarioController;
 use App\Http\Controllers\Configuracoes\PermissaoController;
 use App\Http\Controllers\Configuracoes\WhatsAppConfigController;
 use App\Http\Controllers\Configuracoes\SmtpController;
+use App\Http\Controllers\Configuracoes\FiscalController;
 use App\Http\Controllers\Configuracoes\BackupController;
 use App\Http\Controllers\Configuracoes\LogUsuariosController;
 use App\Http\Controllers\NotificacaoController;
@@ -62,6 +68,12 @@ Route::post('/login', [LoginController::class, 'store'])
 Route::post('/logout', LogoutController::class)
      ->name('logout')
      ->middleware('auth');
+
+// Esqueci minha senha
+Route::get('/esqueci-minha-senha',   [PasswordResetLinkController::class, 'create'])->name('password.request');
+Route::post('/esqueci-minha-senha',  [PasswordResetLinkController::class, 'store'])->name('password.email');
+Route::get('/redefinir-senha/{token}',  [NewPasswordController::class, 'create'])->name('password.reset');
+Route::post('/redefinir-senha',         [NewPasswordController::class, 'store'])->name('password.store');
 
 Route::get('/os/assinar/{token}',  [OrdemServicoController::class, 'paginaAssinatura'])->name('os.assinar');
 Route::post('/os/assinar/{token}', [OrdemServicoController::class, 'receberAssinatura'])->name('os.assinar.store');
@@ -116,6 +128,9 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('/{cliente}',            [ClienteController::class, 'destroy'])->name('destroy');
         Route::get('/{cliente}/negociacoes',          [ClienteController::class, 'negociacoes'])->name('negociacoes');
         Route::get('/{cliente}/negociacoes/detalhe',  [ClienteController::class, 'detalhesNegociacao'])->name('negociacoes.detalhe');
+        Route::get('/{cliente}/cashback',             [ClienteController::class, 'cashback'])->name('cashback');
+        Route::get('/{cliente}/extrato',              [ClienteController::class, 'extrato'])->name('extrato');
+        Route::get('/{cliente}/agendamentos',         [ClienteController::class, 'agendamentos'])->name('agendamentos');
         Route::post('/{cliente}/vale-credito',        [ClienteController::class, 'lancaValeCredito'])->name('vale-credito');
     });
 
@@ -204,13 +219,15 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('/imagem/{imagemId}',         [ProdutoController::class, 'destroyImagem'])->name('imagem.destroy');
 
         // Rotas com {produto} — SEMPRE por último
-        Route::get('/{produto}/dados-modal',        [ProdutoController::class, 'dadosModal'])->name('dados-modal');
-        Route::get('/{produto}',                    [ProdutoController::class, 'show'])->name('show');
-        Route::put('/{produto}',                    [ProdutoController::class, 'update'])->name('update');
-        Route::delete('/{produto}',                 [ProdutoController::class, 'destroy'])->name('destroy');
-        Route::post('/{produto}/duplicar',          [ProdutoController::class, 'duplicar'])->name('duplicar');
-        Route::post('/{produto}/whatsapp',          [ProdutoController::class, 'enviarWhatsapp'])->name('whatsapp');
-        Route::post('/{produto}/copiar-aplicacoes', [ProdutoController::class, 'copiarAplicacoes'])->name('copiar-aplicacoes');
+        Route::get('/{produto}/dados-modal',            [ProdutoController::class, 'dadosModal'])->name('dados-modal');
+        Route::get('/{produto}/movimentacoes',          [ProdutoController::class, 'movimentacoes'])->name('movimentacoes');
+        Route::get('/{produto}/movimentacao-detalhe',   [ProdutoController::class, 'movimentacaoDetalhe'])->name('movimentacao-detalhe');
+        Route::get('/{produto}',                        [ProdutoController::class, 'show'])->name('show');
+        Route::put('/{produto}',                        [ProdutoController::class, 'update'])->name('update');
+        Route::delete('/{produto}',                     [ProdutoController::class, 'destroy'])->name('destroy');
+        Route::post('/{produto}/duplicar',              [ProdutoController::class, 'duplicar'])->name('duplicar');
+        Route::post('/{produto}/whatsapp',              [ProdutoController::class, 'enviarWhatsapp'])->name('whatsapp');
+        Route::post('/{produto}/copiar-aplicacoes',     [ProdutoController::class, 'copiarAplicacoes'])->name('copiar-aplicacoes');
     });
 
     // ── Garantias ─────────────────────────────────────────────────────────────
@@ -250,6 +267,12 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/{ordemServico}/enviar-caixa',    [OrdemServicoController::class, 'enviarCaixa'])->name('enviar-caixa');
     });
 
+    // ── Movimentações de Estoque ──────────────────────────────────────────
+    Route::middleware('permissao:produto')->prefix('movimentacoes')->name('movimentacoes.')->group(function () {
+        Route::get('/',  [MovimentacoesController::class, 'index'])->name('index');
+        Route::post('/', [MovimentacoesController::class, 'store'])->name('store');
+    });
+
     // ── Almoxarifado  ─────────────────────────────────────────────────────
     Route::prefix('almoxarifado')->name('almoxarifado.')->group(function () {
     Route::get('/',                          [AlmoxarifadoController::class, 'index'])->name('index');
@@ -259,6 +282,16 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/{requisicao}/devolver',    [AlmoxarifadoController::class, 'devolver'])->name('devolver');
     Route::post('/{requisicao}/mensagem',    [AlmoxarifadoController::class, 'enviarMensagem'])->name('mensagem');
 });
+
+    // ── Vendas ────────────────────────────────────────────────────────────────
+    Route::prefix('vendas')->name('vendas.')->group(function () {
+        Route::get('/',                 [VendasController::class, 'index'])->name('index');
+        Route::get('/detalhes',         [VendasController::class, 'detalhes'])->name('detalhes');
+        Route::get('/exportar-excel',   [VendasController::class, 'exportarExcel'])->name('exportar-excel');
+        Route::get('/exportar-pdf',     [VendasController::class, 'exportarPdf'])->name('exportar-pdf');
+        Route::post('/enviar-email',    [VendasController::class, 'enviarEmail'])->name('enviar-email');
+        Route::post('/enviar-whatsapp', [VendasController::class, 'enviarWhatsapp'])->name('enviar-whatsapp');
+    });
 
     // ── PDV ───────────────────────────────────────────────────────────────────
     Route::middleware('permissao:pdv')->prefix('pdv')->name('pdv.')->group(function () {
@@ -277,6 +310,11 @@ Route::get('/pdv/romaneio/{token}', [PdvController::class, 'romaneio'])->name('p
     Route::middleware('permissao:orcamento')->prefix('orcamentos')->name('orcamentos.')->group(function () {
         Route::get('/',                             [OrcamentoController::class, 'index'])->name('index');
         Route::post('/',                            [OrcamentoController::class, 'store'])->name('store');
+        // ── Cotação Online ────────────────────────────────────────────────────
+        Route::get('/cotacao-online',               [CotacaoOnlineController::class, 'index'])->name('cotacao-online');
+        Route::get('/cotacao-online/produtos',      [CotacaoOnlineController::class, 'buscarProdutos'])->name('cotacao-online.produtos');
+        Route::post('/cotacao-online/enviar',       [CotacaoOnlineController::class, 'enviar'])->name('cotacao-online.enviar');
+        // ── Orçamento individual ──────────────────────────────────────────────
         Route::get('/{orcamento}',                  [OrcamentoController::class, 'show'])->name('show');
         Route::put('/{orcamento}',                  [OrcamentoController::class, 'update'])->name('update');
         Route::delete('/{orcamento}',               [OrcamentoController::class, 'destroy'])->name('destroy');
@@ -315,9 +353,15 @@ Route::get('/pdv/romaneio/{token}', [PdvController::class, 'romaneio'])->name('p
         Route::get('/pagar',                         [ContasPagarController::class,  'index'])->name('pagar');
         Route::post('/pagar',                        [ContasPagarController::class,  'store'])->name('pagar.store');
         Route::post('/pagar/{financeiro}/baixa',     [ContasPagarController::class,  'darBaixa'])->name('pagar.baixa');
+        Route::post('/pagar/{financeiro}/desfazer', [ContasPagarController::class,  'desfazerBaixa'])->name('pagar.desfazer');
+        Route::get('/pagar/{financeiro}/nota',      [ContasPagarController::class,  'verNota'])->name('pagar.nota');
         Route::get('/receber',                       [ContasReceberController::class,'index'])->name('receber');
-        Route::post('/receber/{financeiro}/baixa',   [ContasReceberController::class,'darBaixa'])->name('receber.baixa');
-        Route::post('/receber/{financeiro}/lembrete',[ContasReceberController::class,'enviarLembrete'])->name('receber.lembrete');
+        Route::post('/receber/{financeiro}/baixa',    [ContasReceberController::class, 'darBaixa'])->name('receber.baixa');
+        Route::post('/receber/{financeiro}/desfazer',[ContasReceberController::class, 'desfazerBaixa'])->name('receber.desfazer');
+        Route::post('/receber/{financeiro}/lembrete',[ContasReceberController::class, 'enviarLembrete'])->name('receber.lembrete');
+        Route::get('/receber/{financeiro}/origem',   [ContasReceberController::class, 'verOrigem'])->name('receber.origem');
+        Route::get('/receber/{financeiro}/nota',     [ContasReceberController::class, 'verNota'])->name('receber.nota');
+        Route::get('/receber/{financeiro}/nota/xml', [ContasReceberController::class, 'downloadXml'])->name('receber.nota.xml');
     });
 
     // Contas Bancárias
@@ -375,8 +419,11 @@ Route::get('/pdv/romaneio/{token}', [PdvController::class, 'romaneio'])->name('p
     Route::post('/dar-entrada',            [ComprasController::class, 'darEntrada'])->name('dar-entrada');
     Route::get('/buscar-produto',          [ComprasController::class, 'buscarProduto'])->name('buscar-produto');
     Route::get('/buscar-chave',            [ComprasController::class, 'buscarPorChave'])->name('buscar-chave');
+    Route::post('/consultar-sefaz',        [ComprasController::class, 'consultarSefaz'])->name('consultar-sefaz');
     Route::get('/{compra}/ver',            [ComprasController::class, 'verCompra'])->name('ver');
     Route::post('/{compra}/manifestar',    [ComprasController::class, 'manifestar'])->name('manifestar');
+    Route::get('/{compra}/editar-itens',   [ComprasController::class, 'editarItensForm'])->name('editar-itens');
+    Route::patch('/{compra}/editar-itens', [ComprasController::class, 'salvarEdicaoItens'])->name('salvar-itens');
 
     // ── Encomendas ────────────────────────────────────────────────────────────
     Route::prefix('encomendas')->name('encomendas.')->group(function () {
@@ -419,7 +466,9 @@ Route::get('/pdv/romaneio/{token}', [PdvController::class, 'romaneio'])->name('p
         Route::post('/empresas/{empresa}/padrao', [EmpresaController::class,       'definirPadrao'])->name('empresas.padrao');
         Route::get('/empresas/consultar-cnpj',    [EmpresaController::class, 'consultarCnpj'])->name('empresas.cnpj');
         Route::get('/empresas/consultar-cep',     [EmpresaController::class, 'consultarCep'])->name('empresas.cep');
-        Route::get('/empresas/{empresa}/dados',   [EmpresaController::class, 'dados'])->name('empresas.dados');
+        Route::get('/empresas/{empresa}/dados',      [EmpresaController::class, 'dados'])->name('empresas.dados');
+        Route::post('/empresas/{empresa}/certificado',   [EmpresaController::class, 'uploadCertificado'])->name('empresas.certificado.upload');
+        Route::delete('/empresas/{empresa}/certificado', [EmpresaController::class, 'removerCertificado'])->name('empresas.certificado.remover');
 
 
         Route::get('/usuarios',                   [UsuarioController::class,       'index'])->name('usuarios');
@@ -449,6 +498,13 @@ Route::get('/pdv/romaneio/{token}', [PdvController::class, 'romaneio'])->name('p
         Route::post('/smtp',                      [SmtpController::class,          'update'])->name('smtp.update');
         Route::post('/smtp/testar',               [SmtpController::class,          'testar'])->name('smtp.testar');
         Route::get('/smtp/dados',   [SmtpController::class, 'dadosEmpresa'])->name('smtp.dados');
+
+
+        Route::get('/fiscal',                    [FiscalController::class, 'show'])->name('fiscal');
+        Route::post('/fiscal',                   [FiscalController::class, 'update'])->name('fiscal.update');
+        Route::post('/fiscal/certificado',       [FiscalController::class, 'uploadCertificado'])->name('fiscal.certificado.upload');
+        Route::delete('/fiscal/certificado',     [FiscalController::class, 'removerCertificado'])->name('fiscal.certificado.remover');
+        Route::get('/fiscal/dados',              [FiscalController::class, 'dados'])->name('fiscal.dados');
 
 
         Route::get('/woocommerce',          [WoocommerceConfigController::class, 'show'])->name('woocommerce');

@@ -244,11 +244,21 @@
                 <div id="os-aba-produtos" class="os-aba-conteudo" style="display:none;">
                     {{-- Filtro por aplicação --}}
                     <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;background:#f9fafb;padding:10px 12px;border-radius:8px;">
-                        @foreach(['Marca','Modelo','Motor','Ano Ini.','Ano Fim'] as $filtro)
-                        <input type="text" class="form-control filtro-app-os" placeholder="{{ $filtro }}"
+                        <input type="text" id="filtro-app-marca"   class="form-control filtro-app-os" placeholder="Marca"
                                style="flex:1;min-width:80px;height:32px;font-size:.78rem;"
-                               onchange="buscarComFiltroOs()">
-                        @endforeach
+                               oninput="buscarComFiltroOs()">
+                        <input type="text" id="filtro-app-modelo"  class="form-control filtro-app-os" placeholder="Modelo"
+                               style="flex:1;min-width:80px;height:32px;font-size:.78rem;"
+                               oninput="buscarComFiltroOs()">
+                        <input type="text" id="filtro-app-motor"   class="form-control filtro-app-os" placeholder="Motor"
+                               style="flex:1;min-width:80px;height:32px;font-size:.78rem;"
+                               oninput="buscarComFiltroOs()">
+                        <input type="text" id="filtro-app-ano-ini" class="form-control filtro-app-os" placeholder="Ano Ini."
+                               style="flex:1;min-width:80px;height:32px;font-size:.78rem;"
+                               oninput="buscarComFiltroOs()">
+                        <input type="text" id="filtro-app-ano-fim" class="form-control filtro-app-os" placeholder="Ano Fim"
+                               style="flex:1;min-width:80px;height:32px;font-size:.78rem;"
+                               oninput="buscarComFiltroOs()">
                     </div>
 
                     <div style="display:flex;gap:8px;margin-bottom:10px;">
@@ -527,24 +537,63 @@ async function carregarVeiculosOs(clienteId) {
 }
 
 // ── Busca produtos ────────────────────────────────────────────
-function buscarProdutoOs(termo) {
+let _timerFiltroApp = null;
+
+function buscarComFiltroOs() {
+    clearTimeout(_timerFiltroApp);
+    _timerFiltroApp = setTimeout(() => {
+        const termo = document.getElementById('busca-prod-os').value;
+        buscarProdutoOs(termo, true);
+    }, 300);
+}
+
+function buscarProdutoOs(termo, forcarBusca) {
     clearTimeout(_timerBuscaProd);
-    if (!termo || termo.length < 2) { document.getElementById('res-prod-os').style.display = 'none'; return; }
+    const marca  = document.getElementById('filtro-app-marca')?.value   ?? '';
+    const modelo = document.getElementById('filtro-app-modelo')?.value  ?? '';
+    const motor  = document.getElementById('filtro-app-motor')?.value   ?? '';
+    const anoIni = document.getElementById('filtro-app-ano-ini')?.value ?? '';
+    const anoFim = document.getElementById('filtro-app-ano-fim')?.value ?? '';
+    const temFiltroApp = marca || modelo || motor || anoIni || anoFim;
+
+    if (!forcarBusca && (!termo || termo.length < 2) && !temFiltroApp) {
+        document.getElementById('res-prod-os').style.display = 'none'; return;
+    }
+    if (!forcarBusca && !termo && !temFiltroApp) {
+        document.getElementById('res-prod-os').style.display = 'none'; return;
+    }
+
     _timerBuscaProd = setTimeout(async () => {
-        const res  = await fetch(`/produtos/buscar?q=${encodeURIComponent(termo)}`, { headers: { 'Accept': 'application/json' } });
+        const params = new URLSearchParams({ q: termo });
+        if (marca)  params.set('veiculo_marca',  marca);
+        if (modelo) params.set('veiculo_modelo', modelo);
+        if (motor)  params.set('veiculo_motor',  motor);
+        if (anoIni) params.set('ano_inicial',    anoIni);
+        if (anoFim) params.set('ano_final',      anoFim);
+
+        const res  = await fetch(`/produtos/buscar?${params.toString()}`, { headers: { 'Accept': 'application/json' } });
         const json = await res.json();
         const lista = json.results ?? [];
         const div   = document.getElementById('res-prod-os');
-        if (!lista.length) { div.style.display = 'none'; return; }
-        div.innerHTML = lista.map(p => `
+        if (!lista.length) { div.innerHTML = '<div style="padding:10px 14px;font-size:.82rem;color:#9ca3af;">Nenhum produto encontrado.</div>'; div.style.display = 'block'; return; }
+        div.innerHTML = lista.map(p => {
+            const estoque = parseFloat(p.estoque ?? 0);
+            const corEst  = estoque > 0 ? '#10b981' : '#ef4444';
+            const lblEst  = estoque > 0 ? `Em estoque: ${estoque}` : 'Sem estoque';
+            const codFab  = p.codigo_fab ? `${p.codigo_fab} | ` : '';
+            return `
             <div onclick="adicionarProdOs(${p.id},'${p.text.replace(/'/g,"\\'")}',${p.preco_venda ?? 0})"
-                 style="padding:9px 14px;cursor:pointer;border-bottom:1px solid #f1f5f9;font-size:.82rem;display:flex;justify-content:space-between;"
+                 style="padding:9px 14px;cursor:pointer;border-bottom:1px solid #f1f5f9;font-size:.82rem;display:flex;justify-content:space-between;align-items:center;gap:8px;"
                  onmouseover="this.style.background='#f9fafb'" onmouseout="this.style.background=''">
-                <span style="font-weight:500;">${p.text}</span>
-                <span style="color:#e63946;font-weight:600;">R$ ${parseFloat(p.preco_venda ?? 0).toFixed(2).replace('.',',')}</span>
-            </div>`).join('');
+                <div>
+                    <div style="font-weight:500;">${p.text}</div>
+                    <div style="font-size:.72rem;color:${corEst};margin-top:2px;">${codFab}${lblEst}</div>
+                </div>
+                <span style="color:#e63946;font-weight:600;white-space:nowrap;">R$ ${parseFloat(p.preco_venda ?? 0).toFixed(2).replace('.',',')}</span>
+            </div>`;
+        }).join('');
         div.style.display = 'block';
-    }, 300);
+    }, forcarBusca ? 0 : 300);
 }
 
 function adicionarProdOs(id, nome, preco) {

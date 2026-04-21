@@ -421,9 +421,10 @@ function abrirMenuServico(event, id, titulo) {
     let left = rect.right - menuW;
     if (left < 8) left = 8;
     if (top + 200 > window.innerHeight - 8) top = rect.top - 200 - 6;
-    menu.style.top     = top + 'px';
-    menu.style.left    = left + 'px';
-    menu.style.display = 'block';
+    menu.style.top           = top + 'px';
+    menu.style.left          = left + 'px';
+    menu.style.display       = 'flex';
+    menu.style.flexDirection = 'column';
 }
 
 function fecharMenuSvc() { document.getElementById('menu-svc-global').style.display = 'none'; }

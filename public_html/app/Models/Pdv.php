@@ -20,10 +20,12 @@ class Pdv extends Model
     protected $table = 'pdv';
 
     protected $fillable = [
-        'empresa_id', 'numero', 'usuario_id', 'cliente_id',
-        'desconto', 'taxa_operadora', 'valor_total',
+        'empresa_id', 'numero', 'usuario_id', 'cliente_id', 'tabela_preco_id',
+        'desconto', 'desconto_tipo', 'desconto_percentual',
+        'taxa_operadora', 'valor_total',
         'cashback_gerado', 'cashback_utilizado', 'vale_credito_utilizado',
-        'status',
+        'status', 'numero_pedido_compra', 'observacoes',
+        'token_romaneio', 'enviado_caixa_em',
     ];
 
     protected $casts = [
@@ -60,6 +62,16 @@ class Pdv extends Model
         return $this->hasMany(PdvProduto::class, 'pdv_id');
     }
 
+    public function pagamentos(): HasMany
+    {
+        return $this->hasMany(PdvPagamento::class, 'pdv_id');
+    }
+
+    public function avulsos(): HasMany
+    {
+        return $this->hasMany(PdvItemAvulso::class, 'pdv_id');
+    }
+
     public function financeiros(): HasMany
     {
         return $this->hasMany(Financeiro::class, 'origem_id')->where('origem', 'pdv');
@@ -77,6 +89,47 @@ class PdvProduto extends Model
 
     public function pdv(): BelongsTo     { return $this->belongsTo(Pdv::class, 'pdv_id'); }
     public function produto(): BelongsTo { return $this->belongsTo(Produto::class, 'produto_id'); }
+}
+
+
+class PdvPagamento extends Model
+{
+    use HasTenant;
+
+    protected $table    = 'pdv_pagamento';
+    protected $fillable = [
+        'empresa_id', 'pdv_id', 'tipo', 'operadora_id', 'parcelas',
+        'taxa_percentual', 'valor', 'taxa_valor', 'vencimento_fiado',
+    ];
+    protected $casts = [
+        'parcelas'        => 'integer',
+        'taxa_percentual' => 'float',
+        'valor'           => 'float',
+        'taxa_valor'      => 'float',
+        'vencimento_fiado'=> 'date',
+    ];
+
+    public function pdv(): BelongsTo { return $this->belongsTo(Pdv::class, 'pdv_id'); }
+}
+
+
+class PdvItemAvulso extends Model
+{
+    use HasTenant;
+
+    protected $table    = 'pdv_item_avulso';
+    protected $fillable = [
+        'empresa_id', 'pdv_id', 'descricao', 'quantidade',
+        'preco_unitario', 'desconto', 'subtotal',
+    ];
+    protected $casts = [
+        'quantidade'     => 'float',
+        'preco_unitario' => 'float',
+        'desconto'       => 'float',
+        'subtotal'       => 'float',
+    ];
+
+    public function pdv(): BelongsTo { return $this->belongsTo(Pdv::class, 'pdv_id'); }
 }
 
 

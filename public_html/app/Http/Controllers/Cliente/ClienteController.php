@@ -155,11 +155,12 @@ class ClienteController extends Controller
             ->limit(20)
             ->get()
             ->map(fn($c) => [
-                'id'        => $c->id,
-                'text'      => $c->nome_completo ?? $c->razao_social,
-                'cpf_cnpj'  => $c->cpf ?? $c->cnpj,
-                'whatsapp'  => $c->contatos->where('tipo', 'whatsapp')->first()?->valor,
-                'telefone'  => $c->contatos->where('tipo', 'telefone_fixo')->first()?->valor,
+                'id'              => $c->id,
+                'text'            => $c->nome_completo ?? $c->razao_social,
+                'cpf_cnpj'        => $c->cpf ?? $c->cnpj,
+                'whatsapp'        => $c->contatos->where('tipo', 'whatsapp')->first()?->valor,
+                'telefone'        => $c->contatos->where('tipo', 'telefone_fixo')->first()?->valor,
+                'tabela_preco_id' => $c->tabela_preco_id,
             ]);
 
         return response()->json(['results' => $clientes]);
@@ -310,14 +311,14 @@ class ClienteController extends Controller
                   ->findOrFail($id);
 
                 $produtos = $os->produtos->map(fn($p) => [
-                    'nome'     => $p->produto?->nome ?? '—',
+                    'nome'     => $p->produto?->titulo ?? '—',
                     'qtd'      => $p->quantidade,
                     'preco'    => $p->preco_unitario,
                     'desconto' => $p->desconto,
                     'subtotal' => $p->subtotal,
                 ]);
                 $servicos = $os->servicos->map(fn($s) => [
-                    'nome'     => $s->servico?->nome ?? '—',
+                    'nome'     => $s->servico?->titulo ?? '—',
                     'qtd'      => $s->quantidade,
                     'preco'    => $s->preco_unitario,
                     'desconto' => $s->desconto,
@@ -364,7 +365,7 @@ class ClienteController extends Controller
                     ->findOrFail($id);
 
                 $produtos = $pdv->produtos->map(fn($p) => [
-                    'nome'     => $p->produto?->nome ?? '—',
+                    'nome'     => $p->produto?->titulo ?? '—',
                     'qtd'      => $p->quantidade,
                     'preco'    => $p->preco_unitario,
                     'desconto' => $p->desconto,
@@ -388,14 +389,14 @@ class ClienteController extends Controller
                     ->findOrFail($id);
 
                 $produtos = $orc->produtos->map(fn($p) => [
-                    'nome'     => $p->produto?->nome ?? '—',
+                    'nome'     => $p->produto?->titulo ?? '—',
                     'qtd'      => $p->quantidade,
                     'preco'    => $p->preco_unitario,
                     'desconto' => $p->desconto,
                     'subtotal' => $p->subtotal,
                 ]);
                 $servicos = $orc->servicos->map(fn($s) => [
-                    'nome'     => $s->servico?->nome ?? '—',
+                    'nome'     => $s->servico?->titulo ?? '—',
                     'qtd'      => $s->quantidade,
                     'preco'    => $s->preco_unitario,
                     'desconto' => $s->desconto,
@@ -427,7 +428,7 @@ class ClienteController extends Controller
                     ->findOrFail($id);
 
                 $produtos = $dev->produtos->map(fn($p) => [
-                    'nome'     => $p->produto?->nome ?? $p->descricao ?? '—',
+                    'nome'     => $p->produto?->titulo ?? $p->descricao ?? '—',
                     'qtd'      => $p->quantidade,
                     'preco'    => $p->preco_unitario,
                     'subtotal' => $p->quantidade * $p->preco_unitario,
@@ -455,7 +456,7 @@ class ClienteController extends Controller
                     'data'          => $gar->created_at->format('d/m/Y H:i'),
                     'status'        => Garantia::STATUS_LABELS[$gar->status] ?? $gar->status,
                     'status_cor'    => Garantia::STATUS_CORES[$gar->status]  ?? '#9ca3af',
-                    'produto'       => $gar->produto?->nome ?? '—',
+                    'produto'       => $gar->produto?->titulo ?? '—',
                     'quantidade'    => $gar->quantidade,
                     'valor_produto' => (float) $gar->valor_produto,
                     'motivo'        => $gar->motivo,
@@ -599,6 +600,113 @@ class ClienteController extends Controller
                 $cliente->contatos()->create(['tipo' => $tipo, 'valor' => $valor]);
             }
         }
+    }
+
+    public function cashback(Request $request, Cliente $cliente)
+    {
+        $empresaId = $this->empresaId();
+        $page      = max(1, (int) $request->input('page', 1));
+        $perPage   = 20;
+
+        $query = \App\Models\CashbackMovimentacao::where('empresa_id', $empresaId)
+            ->where('cliente_id', $cliente->id)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        $total    = $query->count();
+        $creditos = (float) (clone $query)->where('tipo', 'credito')->sum('valor');
+        $debitos  = (float) (clone $query)->where('tipo', 'debito')->sum('valor');
+        $saldo    = (float) $cliente->saldo_cashback;
+
+        $itens = $query->forPage($page, $perPage)->get()->map(fn($m) => [
+            'id'        => $m->id,
+            'tipo'      => $m->tipo,
+            'origem'    => $m->origem,
+            'origem_id' => $m->origem_id,
+            'valor'     => number_format($m->valor, 2, ',', '.'),
+            'saldo_apos'=> number_format($m->saldo_apos, 2, ',', '.'),
+            'data'      => $m->created_at?->format('d/m/Y H:i'),
+        ]);
+
+        return $this->jsonSucesso('Cashback carregado.', [
+            'itens'    => $itens,
+            'total'    => $total,
+            'saldo'    => number_format($saldo, 2, ',', '.'),
+            'creditos' => number_format($creditos, 2, ',', '.'),
+            'debitos'  => number_format($debitos, 2, ',', '.'),
+            'pagina'   => $page,
+            'paginas'  => (int) ceil($total / $perPage),
+        ]);
+    }
+
+    public function extrato(Request $request, Cliente $cliente)
+    {
+        $empresaId = $this->empresaId();
+        $page      = max(1, (int) $request->input('page', 1));
+        $perPage   = 20;
+
+        $query = \App\Models\Financeiro::where('empresa_id', $empresaId)
+            ->where('cliente_id', $cliente->id)
+            ->orderByDesc('data_vencimento')
+            ->orderByDesc('id');
+
+        $total   = $query->count();
+        $aberto  = (float) (clone $query)->where('status', 'aberto')->sum('valor');
+        $pago    = (float) (clone $query)->where('status', 'pago')->sum('valor');
+
+        $itens = $query->forPage($page, $perPage)->get()->map(fn($f) => [
+            'id'             => $f->id,
+            'tipo'           => $f->tipo,
+            'origem'         => $f->origem,
+            'descricao'      => $f->descricao,
+            'valor'          => number_format((float) $f->valor, 2, ',', '.'),
+            'status'         => $f->status,
+            'data_vencimento'=> $f->data_vencimento?->format('d/m/Y'),
+            'data_pagamento' => $f->data_pagamento?->format('d/m/Y'),
+            'vencida'        => $f->status === 'aberto' && $f->data_vencimento?->isPast(),
+        ]);
+
+        return $this->jsonSucesso('Extrato carregado.', [
+            'itens'   => $itens,
+            'total'   => $total,
+            'aberto'  => number_format($aberto, 2, ',', '.'),
+            'pago'    => number_format($pago, 2, ',', '.'),
+            'pagina'  => $page,
+            'paginas' => (int) ceil($total / $perPage),
+        ]);
+    }
+
+    public function agendamentos(Request $request, Cliente $cliente)
+    {
+        $empresaId = $this->empresaId();
+        $page      = max(1, (int) $request->input('page', 1));
+        $perPage   = 15;
+
+        $query = \App\Models\Agendamento::where('empresa_id', $empresaId)
+            ->where('cliente_id', $cliente->id)
+            ->with(['veiculo', 'tecnico'])
+            ->orderByDesc('data_agendada')
+            ->orderByDesc('horario');
+
+        $total = $query->count();
+        $itens = $query->forPage($page, $perPage)->get()->map(fn($a) => [
+            'id'           => $a->id,
+            'data_fmt'     => $a->data_agendada?->format('d/m/Y'),
+            'horario'      => $a->horario ? substr($a->horario, 0, 5) : null,
+            'status'       => $a->status,
+            'detalhes'     => $a->detalhes,
+            'veiculo'      => $a->veiculo
+                ? trim("{$a->veiculo->marca} {$a->veiculo->modelo}") . ($a->veiculo->placa ? " — {$a->veiculo->placa}" : '')
+                : null,
+            'tecnico'      => $a->tecnico?->nome,
+        ]);
+
+        return $this->jsonSucesso('Agendamentos carregados.', [
+            'itens'   => $itens,
+            'total'   => $total,
+            'pagina'  => $page,
+            'paginas' => (int) ceil($total / $perPage),
+        ]);
     }
 
     private function salvarEndereco(Cliente $cliente, Request $request): void

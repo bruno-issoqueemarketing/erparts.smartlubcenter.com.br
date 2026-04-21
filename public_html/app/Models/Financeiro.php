@@ -23,12 +23,13 @@ class Financeiro extends Model
 
     protected $fillable = [
         'empresa_id', 'tipo', 'origem', 'origem_id',
-        'cliente_id', 'fornecedor_id',
+        'cliente_id', 'fornecedor_id', 'empresa_vinculada_id',
         'plano_conta_id', 'conta_bancaria_id', 'forma_pagamento_id',
         'descricao', 'valor',
         'parcela_atual', 'total_parcelas',
         'data_emissao', 'data_vencimento', 'data_pagamento',
         'taxa_operadora', 'status', 'observacoes',
+        'numero_nota', 'recorrente', 'recorrente_grupo',
     ];
 
     protected $casts = [
@@ -37,6 +38,7 @@ class Financeiro extends Model
         'data_emissao'   => 'date',
         'data_vencimento'=> 'date',
         'data_pagamento' => 'date',
+        'recorrente'     => 'boolean',
     ];
 
     // -------------------------------------------------------------------------
@@ -56,6 +58,11 @@ class Financeiro extends Model
     public function fornecedor(): BelongsTo
     {
         return $this->belongsTo(Fornecedor::class, 'fornecedor_id');
+    }
+
+    public function empresaVinculada(): BelongsTo
+    {
+        return $this->belongsTo(Empresa::class, 'empresa_vinculada_id');
     }
 
     public function planoConta(): BelongsTo
@@ -128,6 +135,11 @@ class Financeiro extends Model
     public function scopePeriodo($query, string $inicio, string $fim)
     {
         return $query->whereBetween('data_vencimento', [$inicio, $fim]);
+    }
+
+    public function scopeAno($query)
+    {
+        return $query->whereYear('data_vencimento', now()->year);
     }
 
     public function scopeVencidos($query)

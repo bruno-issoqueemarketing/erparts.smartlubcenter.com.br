@@ -48,9 +48,10 @@ class TecnicoController extends Controller
             'status'        => ['required', 'in:ativo,inativo'],
         ]);
 
-        $tecnico = Tecnico::create($request->only([
-            'nome_completo', 'cpf', 'whatsapp', 'empresa_id', 'usuario_id', 'status',
-        ]));
+        $tecnico = Tecnico::create(array_merge(
+            $request->only(['nome_completo', 'cpf', 'whatsapp', 'usuario_id', 'status']),
+            ['empresa_id' => $this->empresaId()]
+        ));
 
         if ($request->expectsJson()) {
             return $this->jsonSucesso('Técnico cadastrado com sucesso!', [

@@ -345,7 +345,15 @@ document.addEventListener('DOMContentLoaded', () => {
             minimumInputLength: 2,
             placeholder: 'Buscar cliente...',
             allowClear: true,
-        }).on('change', function() { carregarSaldoCashback(this.value); });
+        }).on('change', function() {
+            const clienteId = this.value;
+            carregarSaldoCashback(clienteId);
+
+            // Aplica a tabela de preços do cliente selecionado
+            const dados = $(this).select2('data')?.[0];
+            const tabelaCliente = dados?.tabela_preco_id ?? null;
+            aplicarTabelaDoCliente(tabelaCliente);
+        });
     }
 });
 
@@ -363,6 +371,26 @@ async function carregarSaldoCashback(clienteId) {
     }
 }
 
+// ── Tabela de preços do cliente ───────────────────────────────
+function aplicarTabelaDoCliente(tabelaId) {
+    const select = document.getElementById('pdv-tabela');
+    if (!select) return;
+
+    if (tabelaId) {
+        // Verifica se a opção existe no select
+        const opcao = select.querySelector(`option[value="${tabelaId}"]`);
+        if (opcao) {
+            select.value = tabelaId;
+            aplicarTabelaPrecos(tabelaId);
+            return;
+        }
+    }
+
+    // Sem tabela no cliente ou tabela não encontrada → volta ao Padrão
+    select.value = '';
+    aplicarTabelaPrecos('');
+}
+
 // ── Busca de produtos ─────────────────────────────────────────
 function buscarProdutoPdv(termo) {
     clearTimeout(_buscaTimer);
@@ -373,7 +401,7 @@ function buscarProdutoPdv(termo) {
         const lista = data?.dados ?? [];
         if (!lista.length) { res.style.display = 'none'; return; }
         res.innerHTML = lista.map(p => `
-            <div onclick="adicionarItemPdv(${p.id},'${p.titulo.replace(/'/g,"\\'")}',${p.preco_venda})"
+            <div onclick="adicionarItemPdv(${p.id},'${p.titulo.replace(/'/g,"\\'")}',${p.preco_venda},${p.preco_custo ?? 0})"
                  style="padding:10px 14px;cursor:pointer;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;gap:10px;"
                  onmouseover="this.style.background='#f9fafb'" onmouseout="this.style.background=''">
                 <div>
@@ -391,17 +419,29 @@ function buscarProdutoPdv(termo) {
     }, 280);
 }
 
-function adicionarItemPdv(id, nome, preco) {
-    // Aplica margem da tabela de preços
+function adicionarItemPdv(id, nome, preco_venda, preco_custo) {
+    preco_custo = parseFloat(preco_custo) || 0;
+    preco_venda = parseFloat(preco_venda) || 0;
+
+    // Calcula preço com base na tabela selecionada:
+    // - Com tabela + custo cadastrado: margem sobre o preço de CUSTO
+    // - Com tabela + sem custo:        margem sobre o preço de VENDA (fallback)
+    // - Padrão (sem tabela):           usa o preço de VENDA cadastrado
     const margem = parseFloat(document.getElementById('pdv-tabela').selectedOptions[0]?.dataset?.margem ?? 0);
-    if (margem > 0) preco = preco * (1 + margem / 100);
+    let preco;
+    if (margem > 0) {
+        const base = preco_custo > 0 ? preco_custo : preco_venda;
+        preco = base * (1 + margem / 100);
+    } else {
+        preco = preco_venda;
+    }
 
     const ex = _itensPdv.findIndex(i => i.produto_id === id && !i.avulso);
     if (ex >= 0) {
         _itensPdv[ex].qtd += 1;
         _itensPdv[ex].subtotal = _itensPdv[ex].qtd * _itensPdv[ex].preco - _itensPdv[ex].desconto;
     } else {
-        _itensPdv.push({ produto_id: id, nome, qtd: 1, preco, desconto: 0, subtotal: preco, avulso: false });
+        _itensPdv.push({ produto_id: id, nome, qtd: 1, preco, desconto: 0, subtotal: preco, avulso: false, preco_venda, preco_custo });
     }
     document.getElementById('res-busca-pdv').style.display = 'none';
     document.getElementById('busca-produto-pdv').value = '';
@@ -421,16 +461,18 @@ function adicionarAvulsoPdv() {
 
 function renderizarItensPdv() {
     const lista = document.getElementById('lista-pdv');
-    const vazio = document.getElementById('pdv-vazio');
     document.getElementById('qtd-itens-pdv').textContent = _itensPdv.length;
 
     if (!_itensPdv.length) {
-        lista.innerHTML = '';
-        lista.appendChild(vazio);
-        vazio.style.display = 'block';
+        // Reconstrói o estado vazio diretamente via innerHTML para evitar
+        // referência a nó destruído (pdv-vazio é removido pelo innerHTML dos itens)
+        lista.innerHTML = '<div id="pdv-vazio" style="text-align:center;padding:24px;color:#d1d5db;font-size:.83rem;">'
+            + '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#e5e7eb" stroke-width="1.5" style="margin:0 auto 8px;display:block;">'
+            + '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/>'
+            + '<path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 001.95-1.57L23 6H6"/>'
+            + '</svg>Carrinho vazio — busque ou scaneie um produto</div>';
         return;
     }
-    vazio.style.display = 'none';
 
     lista.innerHTML = _itensPdv.map((item, i) => {
         if (item.avulso) {
@@ -475,7 +517,23 @@ function renderizarItensPdv() {
 
 // ── Tabela de preços ──────────────────────────────────────────
 function aplicarTabelaPrecos(tabelaId) {
-    // Reaplica margem ao trocar tabela (simplificado)
+    const margem = parseFloat(document.getElementById('pdv-tabela').selectedOptions[0]?.dataset?.margem ?? 0);
+
+    // Recalcula o preço de cada item não-avulso com base na nova tabela
+    _itensPdv.forEach(item => {
+        if (item.avulso) return;
+        const custo = parseFloat(item.preco_custo) || 0;
+        const venda = parseFloat(item.preco_venda) || 0;
+        if (margem > 0) {
+            const base = custo > 0 ? custo : venda;
+            item.preco = base * (1 + margem / 100);
+        } else {
+            item.preco = venda;
+        }
+        item.subtotal = item.qtd * item.preco - (item.desconto || 0);
+    });
+
+    renderizarItensPdv();
     recalcularPdv();
 }
 
@@ -708,7 +766,7 @@ async function buscarPorEan(ean) {
     const { ok, data } = await ajax(`/pdv/buscar-ean?ean=${encodeURIComponent(ean)}`, { method: 'GET' });
     if (ok && data.dados) {
         const p = data.dados;
-        adicionarItemPdv(p.id, p.titulo, p.preco_venda);
+        adicionarItemPdv(p.id, p.titulo, p.preco_venda, p.preco_custo ?? 0);
         alerta('success', `✅ ${p.titulo} adicionado!`);
     } else {
         alerta('error', data.mensagem ?? 'Produto não encontrado para o código lido.');

@@ -229,9 +229,10 @@ function abrirMenuVeiculo(event, id, placa, modelo) {
     let left = rect.right - menuW;
     if (left < 8) left = 8;
     if (top + 180 > window.innerHeight - 8) top = rect.top - 180 - 6;
-    menu.style.top     = top + 'px';
-    menu.style.left    = left + 'px';
-    menu.style.display = 'block';
+    menu.style.top           = top + 'px';
+    menu.style.left          = left + 'px';
+    menu.style.display       = 'flex';
+    menu.style.flexDirection = 'column';
 }
 
 function fecharMenuVei() {

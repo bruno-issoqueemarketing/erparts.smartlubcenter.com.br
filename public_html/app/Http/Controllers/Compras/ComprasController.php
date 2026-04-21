@@ -12,6 +12,7 @@ use App\Models\Produto;
 use App\Models\Estoque;
 use App\Models\Financeiro;
 use App\Models\Empresa;
+use App\Services\SefazDFeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use SimpleXMLElement;
@@ -326,6 +327,117 @@ class ComprasController extends Controller
         }
     }
 
+    // ── Editar itens de uma compra já processada ─────────────────────────────
+
+    public function editarItensForm(Compra $compra)
+    {
+        $this->autorizarEmpresa($compra->empresa_id);
+        $compra->load(['fornecedor', 'itens.produto']);
+
+        return $this->jsonSucesso('Itens carregados.', [
+            'id'        => $compra->id,
+            'numero_nf' => $compra->numero_nf,
+            'fornecedor'=> $compra->fornecedor?->razao_social,
+            'itens'     => $compra->itens->map(fn($i) => [
+                'id'                 => $i->id,
+                'descricao_xml'      => $i->descricao_xml,
+                'codigo_xml'         => $i->codigo_xml,
+                'quantidade'         => $i->quantidade,
+                'fator_conversao'    => $i->fator_conversao,
+                'preco_unitario'     => $i->preco_unitario,
+                'preco_custo_editado'=> $i->preco_custo_editado,
+                'produto_id'         => $i->produto_id,
+                'produto_nome'       => $i->produto?->titulo,
+            ]),
+        ]);
+    }
+
+    public function salvarEdicaoItens(Request $request, Compra $compra)
+    {
+        $this->autorizarEmpresa($compra->empresa_id);
+
+        $request->validate([
+            'itens'                       => ['required', 'array', 'min:1'],
+            'itens.*.id'                  => ['required', 'exists:compra_xml_item,id'],
+            'itens.*.produto_id'          => ['nullable', 'exists:produto,id'],
+            'itens.*.preco_custo_editado' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $empresaId = $compra->empresa_id;
+
+            foreach ($request->itens as $itemData) {
+                $xmlItem = CompraXmlItem::where('id', $itemData['id'])
+                    ->where('compra_id', $compra->id)
+                    ->firstOrFail();
+
+                $novoProdutoId  = $itemData['produto_id'] ?? null;
+                $velhosProdutoId = $xmlItem->produto_id;
+
+                // Nada mudou — pula
+                if ($novoProdutoId == $velhosProdutoId) {
+                    // Atualiza só o preço de custo se informado
+                    if (isset($itemData['preco_custo_editado'])) {
+                        $xmlItem->update(['preco_custo_editado' => (float) $itemData['preco_custo_editado']]);
+                    }
+                    continue;
+                }
+
+                $qtdEstoque = $xmlItem->quantidade * max(1.0, (float) $xmlItem->fator_conversao);
+                $novoCusto  = isset($itemData['preco_custo_editado'])
+                    ? (float) $itemData['preco_custo_editado']
+                    : $xmlItem->preco_custo_editado;
+
+                // 1. Reverte estoque do produto anterior
+                if ($velhosProdutoId) {
+                    $estoqueAntigo = Estoque::where('produto_id', $velhosProdutoId)
+                        ->where('empresa_id', $empresaId)
+                        ->first();
+                    if ($estoqueAntigo) {
+                        $estoqueAntigo->decrement('quantidade', $qtdEstoque);
+                    }
+                    // Remove vínculo compra_produto do produto antigo
+                    CompraProduto::where('compra_id', $compra->id)
+                        ->where('produto_id', $velhosProdutoId)
+                        ->delete();
+                }
+
+                // 2. Aplica estoque no novo produto
+                if ($novoProdutoId) {
+                    Estoque::firstOrCreate(
+                        ['produto_id' => $novoProdutoId, 'empresa_id' => $empresaId],
+                        ['quantidade' => 0]
+                    )->increment('quantidade', $qtdEstoque);
+
+                    CompraProduto::create([
+                        'empresa_id'     => $empresaId,
+                        'compra_id'      => $compra->id,
+                        'produto_id'     => $novoProdutoId,
+                        'quantidade'     => $qtdEstoque,
+                        'preco_unitario' => $novoCusto,
+                        'subtotal'       => $qtdEstoque * $novoCusto,
+                    ]);
+
+                    Produto::where('id', $novoProdutoId)->update(['preco_custo' => $novoCusto]);
+                }
+
+                // 3. Atualiza item XML
+                $xmlItem->update([
+                    'produto_id'          => $novoProdutoId,
+                    'preco_custo_editado' => $novoCusto,
+                ]);
+            }
+
+            DB::commit();
+            return $this->jsonSucesso('Itens da compra atualizados com sucesso!');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return $this->jsonErro('Erro ao salvar: ' . $e->getMessage());
+        }
+    }
+
     // ── Buscar NF por Chave de Acesso ────────────────────────────────────────
 
     public function buscarPorChave(Request $request)
@@ -367,6 +479,131 @@ class ComprasController extends Controller
             'compra_id'  => $rascunho->id,
             'entrada_url'=> route('compras.entrada', ['compra_id' => $rascunho->id]),
         ]);
+    }
+
+    // ── Consultar SEFAZ (DFe) ─────────────────────────────────────────────────
+
+    public function consultarSefaz(Request $request)
+    {
+        $request->validate([
+            'tipo'  => ['required', 'in:chave,nsu,hoje,7dias,3meses'],
+            'chave' => ['nullable', 'string', 'size:44'],
+            'nsu'   => ['nullable', 'string', 'max:15'],
+        ]);
+
+        $empresaId = $this->empresaId();
+        $empresa   = Empresa::findOrFail($empresaId);
+
+        if (empty($empresa->cnpj)) {
+            return $this->jsonErro('CNPJ da empresa não cadastrado. Configure em Configurações > Empresa.');
+        }
+
+        $sefaz = new SefazDFeService($empresa);
+
+        $resultado = match ($request->tipo) {
+            'chave'  => $sefaz->consultarPorChave(preg_replace('/\D/', '', $request->chave ?? '')),
+            'nsu'    => $sefaz->consultarNsu($request->nsu ?? '0'),
+            'hoje'   => $sefaz->consultarPeriodo('hoje',   3),
+            '7dias'  => $sefaz->consultarPeriodo('7dias',  4),
+            '3meses' => $sefaz->consultarPeriodo('3meses', 5),
+        };
+
+        if (!$resultado['sucesso']) {
+            return $this->jsonErro($resultado['mensagem'] ?? 'Erro ao consultar SEFAZ.');
+        }
+
+        // Atualiza o último NSU consultado da empresa
+        if (!empty($resultado['ultimo_nsu']) && $resultado['ultimo_nsu'] > $empresa->radar_ultimo_nsu) {
+            $empresa->update(['radar_ultimo_nsu' => $resultado['ultimo_nsu']]);
+        }
+
+        // Enriquece cada documento com status de importação no sistema
+        $documentos = [];
+        foreach ($resultado['documentos'] as $doc) {
+            if (empty($doc['chave_acesso']) || $doc['tipo'] === 'evento') {
+                continue;
+            }
+
+            $chave  = $doc['chave_acesso'];
+            $compra = Compra::where('empresa_id', $empresaId)
+                ->where('chave_acesso', $chave)
+                ->first();
+
+            $doc['compra_id']   = $compra?->id;
+            $doc['importada']   = $compra !== null;
+            $doc['status']      = $compra?->status;
+            $doc['entrada_url'] = $compra
+                ? route('compras.entrada', ['compra_id' => $compra->id])
+                : null;
+
+            // Cria rascunho se não existir e temos o XML completo (procNFe)
+            if (!$compra && $doc['schema'] === 'procNFe') {
+                try {
+                    $rascunho = $this->criarRascunhoDfe($doc, $empresaId);
+                    $doc['compra_id']   = $rascunho->id;
+                    $doc['entrada_url'] = route('compras.entrada', ['compra_id' => $rascunho->id]);
+                } catch (\Exception $e) {
+                    // silencioso — mostra sem link de entrada
+                }
+            } elseif (!$compra && $doc['schema'] === 'resNFe') {
+                // Resumo: cria rascunho mínimo para manter o registro
+                try {
+                    $rascunho = Compra::create([
+                        'empresa_id'   => $empresaId,
+                        'chave_acesso' => $chave,
+                        'numero_nf'    => $doc['numero_nf'] ?? null,
+                        'serie_nf'     => $doc['serie_nf']  ?? null,
+                        'data_emissao' => $doc['data_emissao'] ?? null,
+                        'valor_total'  => $doc['valor_total']  ?? 0,
+                        'status'       => 'rascunho',
+                        'manifestacao' => 'nao_realizada',
+                    ]);
+                    $doc['compra_id']   = $rascunho->id;
+                    $doc['entrada_url'] = route('compras.entrada', ['compra_id' => $rascunho->id]);
+                } catch (\Exception $e) {
+                    // silencioso
+                }
+            }
+
+            $documentos[] = $doc;
+        }
+
+        return $this->jsonSucesso('Consulta SEFAZ realizada com sucesso!', [
+            'documentos' => $documentos,
+            'total'      => count($documentos),
+            'ultimo_nsu' => $resultado['ultimo_nsu'] ?? 0,
+        ]);
+    }
+
+    private function criarRascunhoDfe(array $doc, int $empresaId): Compra
+    {
+        // Verifica/cria fornecedor pelo CNPJ do emitente
+        $cnpjEmit  = $doc['emitente_cnpj'] ?? null;
+        $fornId    = null;
+
+        if ($cnpjEmit) {
+            $forn = Fornecedor::where('cnpj', 'like', "%{$cnpjEmit}%")
+                ->where(function ($q) use ($empresaId) {
+                    $q->whereNull('empresa_id')->orWhere('empresa_id', $empresaId);
+                })
+                ->first();
+            $fornId = $forn?->id;
+        }
+
+        return Compra::updateOrCreate(
+            ['chave_acesso' => $doc['chave_acesso'], 'empresa_id' => $empresaId],
+            [
+                'empresa_id'   => $empresaId,
+                'fornecedor_id'=> $fornId,
+                'numero_nf'    => $doc['numero_nf']   ?? null,
+                'serie_nf'     => $doc['serie_nf']    ?? null,
+                'data_emissao' => $doc['data_emissao'] ?? null,
+                'valor_total'  => $doc['valor_total']  ?? 0,
+                'xml_content'  => $doc['xml_content']  ?? null,
+                'status'       => 'rascunho',
+                'manifestacao' => 'nao_realizada',
+            ]
+        );
     }
 
     // ── Buscar produto para vínculo ───────────────────────────────────────────

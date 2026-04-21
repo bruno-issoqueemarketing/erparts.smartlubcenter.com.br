@@ -64,9 +64,19 @@ class ConfigSmtp extends Model
 
     /**
      * Retorna array de configuração pronto para uso no Mailer do Laravel.
+     *
+     * A senha é armazenada duplamente criptografada (encryptString pelo controller +
+     * encrypt pelo cast EncryptedString). $this->senha já remove a camada externa
+     * (cast decrypt), então basta um Crypt::decryptString para obter a senha bruta.
      */
     public function toMailerConfig(): array
     {
+        try {
+            $senha = $this->senha ? \Illuminate\Support\Facades\Crypt::decryptString($this->senha) : '';
+        } catch (\Exception) {
+            $senha = $this->senha ?? '';
+        }
+
         return [
             'transport'  => 'smtp',
             'host'       => $this->host,
@@ -77,7 +87,7 @@ class ConfigSmtp extends Model
                 'sem_autenticacao'  => null,
             },
             'username'   => $this->usuario,
-            'password'   => $this->senha,
+            'password'   => $senha,
         ];
     }
 }

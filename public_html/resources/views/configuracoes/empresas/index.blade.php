@@ -160,10 +160,11 @@
         {{-- Abas --}}
         <div style="display:flex;padding:0 20px;border-bottom:1px solid #e5e7eb;overflow-x:auto;">
             @foreach([
-                ['emp-aba-dados',   'Dados da Empresa'],
-                ['emp-aba-contato', 'Contato e Endereço'],
-                ['emp-aba-config',  'Configurações'],
-                ['emp-aba-emails',  'Rodapés de E-mail'],
+                ['emp-aba-dados',         'Dados da Empresa'],
+                ['emp-aba-contato',       'Contato e Endereço'],
+                ['emp-aba-config',        'Configurações'],
+                ['emp-aba-emails',        'Rodapés de E-mail'],
+                ['emp-aba-certificado',   'Certificado Digital'],
             ] as [$id, $label])
             <button class="emp-aba {{ $id === 'emp-aba-dados' ? 'emp-aba--ativo' : '' }}"
                     data-emp-aba="{{ $id }}"
@@ -378,6 +379,109 @@
 
                 </div>
 
+                {{-- ── ABA: CERTIFICADO DIGITAL ── --}}
+                <div id="emp-aba-certificado" class="emp-aba-conteudo" style="display:none;">
+
+                    {{-- Card: certificado atual --}}
+                    <div id="cert-card-atual" style="display:none;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:16px 20px;margin-bottom:20px;">
+                        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;">
+                            <div style="display:flex;gap:12px;align-items:center;">
+                                <div style="width:40px;height:40px;background:#16a34a;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+                                </div>
+                                <div>
+                                    <div style="font-weight:600;font-size:.9rem;color:#166534;" id="cert-nome-display">—</div>
+                                    <div style="font-size:.78rem;color:#15803d;margin-top:2px;">
+                                        Tipo: <strong id="cert-tipo-display">—</strong> &nbsp;·&nbsp;
+                                        Validade: <strong id="cert-validade-display">—</strong>
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="cert-status-badge"></div>
+                        </div>
+                        <div style="margin-top:12px;padding-top:12px;border-top:1px solid #bbf7d0;display:flex;gap:8px;">
+                            <button type="button" class="btn btn--secondary btn--sm" onclick="abrirFormCertificado()">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                                Substituir
+                            </button>
+                            <button type="button" class="btn btn--danger btn--sm" onclick="removerCertificado()">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+                                Remover
+                            </button>
+                        </div>
+                    </div>
+
+                    {{-- Card: nenhum certificado --}}
+                    <div id="cert-card-vazio" style="background:#fafafa;border:2px dashed #e5e7eb;border-radius:12px;padding:24px;text-align:center;margin-bottom:20px;">
+                        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" stroke-width="1.5" style="margin:0 auto 10px;display:block;">
+                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>
+                        </svg>
+                        <p style="font-size:.85rem;color:#6b7280;margin-bottom:12px;">Nenhum certificado digital importado</p>
+                        <button type="button" class="btn btn--primary btn--sm" onclick="abrirFormCertificado()">
+                            Importar Certificado
+                        </button>
+                    </div>
+
+                    {{-- Formulário de importação --}}
+                    <div id="cert-form-importar" style="display:none;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:20px;">
+                        <p style="font-size:.82rem;font-weight:600;color:#374151;margin-bottom:16px;">Importar / Substituir Certificado Digital</p>
+
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+                            <div class="form-group" style="grid-column:1/-1;">
+                                <label class="form-label required">Modelo do Certificado</label>
+                                <div style="display:flex;gap:10px;">
+                                    <label style="display:flex;align-items:center;gap:6px;font-size:.84rem;cursor:pointer;padding:8px 14px;border:1px solid #e5e7eb;border-radius:8px;flex:1;transition:.15s;" id="cert-btn-a1">
+                                        <input type="radio" name="cert_tipo_radio" value="A1" checked onchange="alternarTipoCert('A1')">
+                                        <strong>A1</strong> — Arquivo .pfx / .p12
+                                    </label>
+                                    <label style="display:flex;align-items:center;gap:6px;font-size:.84rem;cursor:pointer;padding:8px 14px;border:1px solid #e5e7eb;border-radius:8px;flex:1;transition:.15s;" id="cert-btn-a3">
+                                        <input type="radio" name="cert_tipo_radio" value="A3" onchange="alternarTipoCert('A3')">
+                                        <strong>A3</strong> — Token / Smart Card
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="form-group" id="cert-grupo-arquivo" style="grid-column:1/-1;">
+                                <label class="form-label required">Arquivo do Certificado</label>
+                                <input type="file" id="cert-arquivo" accept=".pfx,.p12" class="form-control" style="padding:8px;">
+                                <span style="font-size:.72rem;color:#9ca3af;">Formato .pfx ou .p12 · máx 5MB</span>
+                            </div>
+
+                            <div id="cert-info-a3" style="display:none;grid-column:1/-1;background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.15);border-radius:10px;padding:12px 16px;">
+                                <p style="font-size:.82rem;color:#374151;font-weight:500;">ℹ️ Certificado A3 (Token / Smart Card)</p>
+                                <p style="font-size:.78rem;color:#6b7280;margin-top:4px;">Para certificados A3, informe o PIN/senha do token. O arquivo permanece no dispositivo físico.</p>
+                            </div>
+
+                            <div class="form-group" style="grid-column:1/-1;">
+                                <label class="form-label required">Senha do Certificado</label>
+                                <div style="position:relative;">
+                                    <input type="password" id="cert-senha" class="form-control" placeholder="Digite a senha do certificado" autocomplete="off">
+                                    <button type="button" onclick="toggleSenhaCert(this)"
+                                            style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;color:#9ca3af;padding:4px;">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="display:flex;gap:8px;margin-top:4px;">
+                            <button type="button" class="btn btn--primary btn--sm" onclick="importarCertificado()" id="cert-btn-importar">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                                Importar
+                            </button>
+                            <button type="button" class="btn btn--secondary btn--sm" onclick="fecharFormCertificado()">Cancelar</button>
+                        </div>
+                    </div>
+
+                    <div style="margin-top:16px;background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.2);border-radius:10px;padding:12px 16px;">
+                        <p style="font-size:.78rem;color:#92400e;">
+                            ⚠️ O certificado digital é armazenado de forma segura e não é acessível via URL.
+                            Usuários com perfil <strong>Administrador</strong> e <strong>Financeiro</strong> receberão uma notificação 30 dias antes do vencimento.
+                        </p>
+                    </div>
+
+                </div>
+
                 {{-- ── ABA: RODAPÉS DE E-MAIL ── --}}
                 <div id="emp-aba-emails" class="emp-aba-conteudo" style="display:none;">
 
@@ -456,6 +560,7 @@ async function editarEmpresa(id, abaInicial = 'emp-aba-dados') {
     document.getElementById('form-empresa').action = `/configuracoes/empresas/${id}`;
     document.getElementById('form-empresa-method').value = 'PUT';
     document.getElementById('modal-empresa').style.display = 'flex';
+    _certEmpresaId = id;
     abrirAbaEmp(abaInicial === 'config' ? 'emp-aba-config' : 'emp-aba-dados');
 
     // Busca dados via AJAX — usa a rota index mas filtra pelo id
@@ -512,6 +617,9 @@ async function carregarDadosEmpresa(id) {
         if (e.logo_url) {
             document.getElementById('preview-logo').innerHTML = `<img src="${e.logo_url}" style="width:100%;height:100%;object-fit:cover;">`;
         }
+
+        // Certificado digital
+        renderizarCertificado(e);
     } catch(err) {
         // silencioso
     }
@@ -585,6 +693,138 @@ async function definirPadrao(id, nome) {
     const { ok, data } = await ajax(`/configuracoes/empresas/${id}/padrao`, { method: 'POST' });
     if (ok) { alerta('success', data.mensagem); setTimeout(() => location.reload(), 1200); }
     else    { alerta('error',   data.mensagem); }
+}
+
+// ── Certificado Digital ───────────────────────────────────────
+let _certEmpresaId = null;
+
+function renderizarCertificado(e) {
+    const temCert = !!e.certificado_digital_tem;
+    document.getElementById('cert-card-atual').style.display = temCert ? 'block' : 'none';
+    document.getElementById('cert-card-vazio').style.display = temCert ? 'none'  : 'block';
+    document.getElementById('cert-form-importar').style.display = 'none';
+
+    if (temCert) {
+        document.getElementById('cert-nome-display').textContent    = e.certificado_digital_nome    || '—';
+        document.getElementById('cert-tipo-display').textContent    = e.certificado_digital_tipo    || '—';
+        document.getElementById('cert-validade-display').textContent = e.certificado_digital_validade || '—';
+
+        // Badge de status
+        const badge = document.getElementById('cert-status-badge');
+        const raw   = e.certificado_digital_validade_raw;
+        if (raw) {
+            const hoje    = new Date(); hoje.setHours(0,0,0,0);
+            const valDate = new Date(raw + 'T00:00:00');
+            const diff    = Math.ceil((valDate - hoje) / 86400000);
+            if (diff < 0) {
+                badge.innerHTML = `<span style="background:#fee2e2;color:#b91c1c;font-size:.72rem;font-weight:700;padding:3px 10px;border-radius:20px;">VENCIDO</span>`;
+            } else if (diff <= 30) {
+                badge.innerHTML = `<span style="background:#fef3c7;color:#92400e;font-size:.72rem;font-weight:700;padding:3px 10px;border-radius:20px;">Vence em ${diff}d</span>`;
+            } else {
+                badge.innerHTML = `<span style="background:#dcfce7;color:#166534;font-size:.72rem;font-weight:700;padding:3px 10px;border-radius:20px;">Válido</span>`;
+            }
+        }
+    }
+}
+
+function abrirFormCertificado() {
+    document.getElementById('cert-form-importar').style.display = 'block';
+    document.getElementById('cert-card-vazio').style.display    = 'none';
+    alternarTipoCert('A1');
+    document.getElementById('cert-arquivo').value = '';
+    document.getElementById('cert-senha').value   = '';
+    document.querySelector('input[name="cert_tipo_radio"][value="A1"]').checked = true;
+}
+
+function fecharFormCertificado() {
+    document.getElementById('cert-form-importar').style.display = 'none';
+    const temCert = document.getElementById('cert-card-atual').style.display !== 'none';
+    document.getElementById('cert-card-vazio').style.display = temCert ? 'none' : 'block';
+}
+
+function alternarTipoCert(tipo) {
+    const isA1 = tipo === 'A1';
+    document.getElementById('cert-grupo-arquivo').style.display = isA1 ? 'block' : 'none';
+    document.getElementById('cert-info-a3').style.display       = isA1 ? 'none'  : 'block';
+    const btnA1 = document.getElementById('cert-btn-a1');
+    const btnA3 = document.getElementById('cert-btn-a3');
+    btnA1.style.borderColor = isA1 ? '#e63946' : '#e5e7eb';
+    btnA1.style.background  = isA1 ? 'rgba(230,57,70,.05)' : '';
+    btnA3.style.borderColor = !isA1 ? '#e63946' : '#e5e7eb';
+    btnA3.style.background  = !isA1 ? 'rgba(230,57,70,.05)' : '';
+}
+
+async function importarCertificado() {
+    const tipo  = document.querySelector('input[name="cert_tipo_radio"]:checked')?.value;
+    const senha = document.getElementById('cert-senha').value.trim();
+    const id    = _certEmpresaId;
+
+    if (!tipo)  return alerta('error', 'Selecione o modelo do certificado.');
+    if (!senha) return alerta('error', 'Informe a senha do certificado.');
+
+    const formData = new FormData();
+    formData.append('certificado_tipo',  tipo);
+    formData.append('certificado_senha', senha);
+
+    if (tipo === 'A1') {
+        const arquivo = document.getElementById('cert-arquivo').files[0];
+        if (!arquivo) return alerta('error', 'Selecione o arquivo do certificado.');
+        formData.append('certificado_arquivo', arquivo);
+    }
+
+    const btn = document.getElementById('cert-btn-importar');
+    btn.disabled    = true;
+    btn.textContent = 'Importando...';
+
+    try {
+        const res  = await fetch(`/configuracoes/empresas/${id}/certificado`, {
+            method:  'POST',
+            headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
+            body:    formData,
+        });
+        const data = await res.json();
+        if (res.ok) {
+            alerta('success', data.mensagem);
+            // Recarrega dados da aba
+            const resp = await fetch(`/configuracoes/empresas/${id}/dados`, { headers: { 'Accept': 'application/json' } });
+            const json = await resp.json();
+            renderizarCertificado(json.dados ?? {});
+            document.getElementById('cert-form-importar').style.display = 'none';
+        } else {
+            alerta('error', data.mensagem || 'Erro ao importar certificado.');
+        }
+    } catch { alerta('error', 'Erro de conexão.'); }
+    finally {
+        btn.disabled    = false;
+        btn.textContent = 'Importar';
+    }
+}
+
+async function removerCertificado() {
+    const id = _certEmpresaId;
+    const { isConfirmed } = await Swal.fire({
+        icon: 'warning',
+        title: 'Remover certificado?',
+        text: 'O arquivo do certificado digital será removido permanentemente.',
+        showCancelButton:   true,
+        confirmButtonText:  'Sim, remover',
+        cancelButtonText:   'Cancelar',
+        confirmButtonColor: '#e63946',
+    });
+    if (!isConfirmed) return;
+
+    const { ok, data } = await ajax(`/configuracoes/empresas/${id}/certificado`, { method: 'DELETE' });
+    if (ok) {
+        alerta('success', data.mensagem);
+        renderizarCertificado({});
+    } else {
+        alerta('error', data.mensagem);
+    }
+}
+
+function toggleSenhaCert(btn) {
+    const input = document.getElementById('cert-senha');
+    input.type = input.type === 'password' ? 'text' : 'password';
 }
 
 // ── Submit ─────────────────────────────────────────────────────

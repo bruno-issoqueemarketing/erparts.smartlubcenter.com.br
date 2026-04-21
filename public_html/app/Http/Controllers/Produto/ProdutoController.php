@@ -354,7 +354,7 @@ class ProdutoController extends Controller
         $termo     = $request->q ?? '';
         $empresaId = $this->empresaId();
 
-        $produtos = Produto::with([
+        $query = Produto::with([
                 'marca',
                 'estoques' => fn($q) => $q->where('empresa_id', $empresaId),
                 'imagemPrincipal',
@@ -365,9 +365,23 @@ class ProdutoController extends Controller
                   ->orWhere('codigo_interno', 'like', "%{$termo}%")
                   ->orWhere('codigo_fabricante', 'like', "%{$termo}%")
                   ->orWhere('ean', $termo);
-            })
-            ->limit(20)
-            ->get()
+            });
+
+        $temFiltroApp = $request->filled('veiculo_marca') || $request->filled('veiculo_modelo')
+                     || $request->filled('veiculo_motor')  || $request->filled('ano_inicial')
+                     || $request->filled('ano_final');
+
+        if ($temFiltroApp) {
+            $query->whereHas('aplicacoes', function ($q) use ($request) {
+                if ($request->filled('veiculo_marca'))  $q->where('marca',  'like', "%{$request->veiculo_marca}%");
+                if ($request->filled('veiculo_modelo')) $q->where('modelo', 'like', "%{$request->veiculo_modelo}%");
+                if ($request->filled('veiculo_motor'))  $q->where('motor',  'like', "%{$request->veiculo_motor}%");
+                if ($request->filled('ano_inicial'))    $q->where('ano_final',   '>=', $request->ano_inicial);
+                if ($request->filled('ano_final'))      $q->where('ano_inicial', '<=', $request->ano_final);
+            });
+        }
+
+        $produtos = $query->limit(20)->get()
             ->map(fn($p) => [
                 'id'             => $p->id,
                 'text'           => $p->titulo,
@@ -466,6 +480,200 @@ class ProdutoController extends Controller
         DB::table('produto_imagem')->where('id', $imagemId)->delete();
 
         return $this->jsonSucesso('Foto excluída com sucesso!');
+    }
+
+    /**
+     * Lista todas as movimentações de estoque do produto (entradas e saídas).
+     * GET /produtos/{produto}/movimentacoes
+     */
+    public function movimentacoes(Produto $produto)
+    {
+        $empresaId = $this->empresaId();
+
+        // Entradas — Compras (NF)
+        $compras = DB::table('compra_produto as cp')
+            ->join('compra as c', 'c.id', '=', 'cp.compra_id')
+            ->leftJoin('fornecedor as f', 'f.id', '=', 'c.fornecedor_id')
+            ->where('cp.produto_id', $produto->id)
+            ->where('c.empresa_id', $empresaId)
+            ->selectRaw("
+                'entrada' as tipo,
+                COALESCE(c.data_entrada, c.created_at) as data,
+                CONCAT('NF ', COALESCE(c.numero_nf, '—')) as referencia,
+                COALESCE(f.nome_fantasia, f.razao_social, '—') as pessoa,
+                cp.quantidade,
+                cp.preco_unitario as valor,
+                'compra' as origem,
+                c.id as origem_id
+            ");
+
+        // Saídas — PDV / Balcão
+        $pdvs = DB::table('pdv_produto as pp')
+            ->join('pdv as p', 'p.id', '=', 'pp.pdv_id')
+            ->leftJoin('cliente as cl', 'cl.id', '=', 'p.cliente_id')
+            ->where('pp.produto_id', $produto->id)
+            ->where('p.empresa_id', $empresaId)
+            ->selectRaw("
+                'saida' as tipo,
+                p.created_at as data,
+                p.numero as referencia,
+                COALESCE(cl.nome_fantasia, cl.razao_social, cl.nome_completo, 'Consumidor Final') as pessoa,
+                pp.quantidade,
+                pp.preco_unitario as valor,
+                'pdv' as origem,
+                p.id as origem_id
+            ");
+
+        // Saídas — Ordens de Serviço
+        $oss = DB::table('ordem_servico_produto as osp')
+            ->join('ordem_servico as os', 'os.id', '=', 'osp.os_id')
+            ->leftJoin('cliente as cl', 'cl.id', '=', 'os.cliente_id')
+            ->where('osp.produto_id', $produto->id)
+            ->where('os.empresa_id', $empresaId)
+            ->selectRaw("
+                'saida' as tipo,
+                os.created_at as data,
+                CONCAT('OS #', os.numero) as referencia,
+                COALESCE(cl.nome_fantasia, cl.razao_social, cl.nome_completo, '—') as pessoa,
+                osp.quantidade,
+                osp.preco_unitario as valor,
+                'os' as origem,
+                os.id as origem_id
+            ");
+
+        $movimentacoes = $compras
+            ->unionAll($pdvs)
+            ->unionAll($oss)
+            ->orderByDesc('data')
+            ->get();
+
+        return response()->json([
+            'sucesso' => true,
+            'dados'   => $movimentacoes,
+        ]);
+    }
+
+    /**
+     * Detalhe de uma movimentação específica para o modal "Ver".
+     * GET /produtos/{produto}/movimentacao-detalhe?origem=compra&origem_id=5
+     */
+    public function movimentacaoDetalhe(Request $request, Produto $produto)
+    {
+        $origem    = $request->input('origem');
+        $origemId  = (int) $request->input('origem_id');
+        $empresaId = $this->empresaId();
+
+        $dados = match ($origem) {
+            'compra' => $this->_detalheCompra($produto->id, $origemId, $empresaId),
+            'pdv'    => $this->_detalhePdv($produto->id, $origemId, $empresaId),
+            'os'     => $this->_detalheOs($produto->id, $origemId, $empresaId),
+            default  => null,
+        };
+
+        if (! $dados) {
+            return $this->jsonErro('Movimentação não encontrada.');
+        }
+
+        return response()->json(['sucesso' => true, 'dados' => $dados]);
+    }
+
+    private function _detalheCompra(int $produtoId, int $compraId, int $empresaId): ?array
+    {
+        $item = DB::table('compra_produto as cp')
+            ->join('compra as c', 'c.id', '=', 'cp.compra_id')
+            ->leftJoin('fornecedor as f', 'f.id', '=', 'c.fornecedor_id')
+            ->where('cp.produto_id', $produtoId)
+            ->where('c.id', $compraId)
+            ->where('c.empresa_id', $empresaId)
+            ->selectRaw("
+                c.numero_nf, c.serie_nf, c.data_emissao, c.data_entrada, c.valor_total, c.status,
+                COALESCE(f.nome_fantasia, f.razao_social, '—') as pessoa,
+                cp.quantidade, cp.preco_unitario, cp.subtotal
+            ")
+            ->first();
+
+        if (! $item) return null;
+
+        $ref = 'NF ' . ($item->numero_nf ?? '—');
+        if ($item->serie_nf) $ref .= ' / Série ' . $item->serie_nf;
+
+        return [
+            'tipo'         => 'compra',
+            'titulo'       => 'Entrada — ' . $ref,
+            'referencia'   => $ref,
+            'pessoa_label' => 'Fornecedor',
+            'pessoa'       => $item->pessoa,
+            'data'         => $item->data_entrada ?? $item->data_emissao,
+            'valor_total'  => $item->valor_total,
+            'quantidade'   => $item->quantidade,
+            'valor_unit'   => $item->preco_unitario,
+            'subtotal'     => $item->subtotal,
+            'status'       => ucfirst($item->status ?? '—'),
+        ];
+    }
+
+    private function _detalhePdv(int $produtoId, int $pdvId, int $empresaId): ?array
+    {
+        $item = DB::table('pdv_produto as pp')
+            ->join('pdv as p', 'p.id', '=', 'pp.pdv_id')
+            ->leftJoin('cliente as cl', 'cl.id', '=', 'p.cliente_id')
+            ->where('pp.produto_id', $produtoId)
+            ->where('p.id', $pdvId)
+            ->where('p.empresa_id', $empresaId)
+            ->selectRaw("
+                p.numero, p.created_at as data, p.valor_total, p.status,
+                COALESCE(cl.nome_fantasia, cl.razao_social, cl.nome_completo, 'Consumidor Final') as pessoa,
+                pp.quantidade, pp.preco_unitario, pp.subtotal
+            ")
+            ->first();
+
+        if (! $item) return null;
+
+        return [
+            'tipo'         => 'pdv',
+            'titulo'       => 'Saída — ' . $item->numero,
+            'referencia'   => $item->numero,
+            'pessoa_label' => 'Cliente',
+            'pessoa'       => $item->pessoa,
+            'data'         => $item->data,
+            'valor_total'  => $item->valor_total,
+            'quantidade'   => $item->quantidade,
+            'valor_unit'   => $item->preco_unitario,
+            'subtotal'     => $item->subtotal,
+            'status'       => ucfirst($item->status ?? '—'),
+        ];
+    }
+
+    private function _detalheOs(int $produtoId, int $osId, int $empresaId): ?array
+    {
+        $item = DB::table('ordem_servico_produto as osp')
+            ->join('ordem_servico as os', 'os.id', '=', 'osp.os_id')
+            ->leftJoin('cliente as cl', 'cl.id', '=', 'os.cliente_id')
+            ->where('osp.produto_id', $produtoId)
+            ->where('os.id', $osId)
+            ->where('os.empresa_id', $empresaId)
+            ->selectRaw("
+                os.numero, os.created_at as data, os.valor_total,
+                COALESCE(cl.nome_fantasia, cl.razao_social, cl.nome_completo, '—') as pessoa,
+                osp.quantidade, osp.preco_unitario, osp.subtotal
+            ")
+            ->first();
+
+        if (! $item) return null;
+
+        return [
+            'tipo'         => 'os',
+            'titulo'       => 'OS — #' . $item->numero,
+            'referencia'   => 'OS #' . $item->numero,
+            'pessoa_label' => 'Cliente',
+            'pessoa'       => $item->pessoa,
+            'data'         => $item->data,
+            'valor_total'  => $item->valor_total,
+            'quantidade'   => $item->quantidade,
+            'valor_unit'   => $item->preco_unitario,
+            'subtotal'     => $item->subtotal,
+            'status'       => '—',
+        ];
     }
 
     public function copiarAplicacoes(Request $request, Produto $produto)

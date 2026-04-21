@@ -135,8 +135,11 @@ document.querySelectorAll('[data-dropdown]').forEach(trigger => {
     });
 });
 
-document.addEventListener('click', () => {
-    document.querySelectorAll('.header-dropdown.open, .header-notif.open, .header-search.open')
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('#header-search')) {
+        searchPanel?.classList.remove('open');
+    }
+    document.querySelectorAll('.header-dropdown.open, .header-notif.open')
         .forEach(el => el.classList.remove('open'));
 });
 
@@ -171,7 +174,9 @@ const notifToggle  = document.getElementById('notif-toggle');
 const notifPanel   = document.getElementById('header-notif');
 const notifBadge   = document.getElementById('notif-badge');
 const notifList    = document.getElementById('notif-list');
-let   notifVisible = false;
+let   notifVisible    = false;
+let   notifMostrandoLidas = false;
+let   notifDadosCache     = null;
 
 const iconesNotif = {
     agendamento: '📅',
@@ -194,10 +199,30 @@ function renderNotifItem(notif) {
         </div>`;
 }
 
+function renderizarListaNotif(items, vazia) {
+    notifList.innerHTML = items.length
+        ? items.map(renderNotifItem).join('')
+        : `<div class="notif-empty">${vazia}</div>`;
+
+    notifList.querySelectorAll('.notif-item').forEach(item => {
+        item.addEventListener('click', async () => {
+            const id   = item.dataset.id;
+            const link = item.dataset.link;
+            if (!item.classList.contains('notif-item--nao-lida') === false || id) {
+                await fetch(`/notificacoes/${id}/lida`, { method: 'PATCH', headers: { 'X-CSRF-TOKEN': CSRF } });
+            }
+            item.classList.remove('notif-item--nao-lida');
+            if (link && link !== '#') window.location.href = link;
+            else await carregarNotificacoes();
+        });
+    });
+}
+
 async function carregarNotificacoes() {
     try {
         const res  = await fetch('/notificacoes', { headers: { 'Accept': 'application/json' } });
         const data = await res.json();
+        notifDadosCache = data;
 
         // Badge
         if (data.total > 0) {
@@ -207,23 +232,20 @@ async function carregarNotificacoes() {
             notifBadge.style.display = 'none';
         }
 
-        // Lista
-        const items = data.nao_lidas ?? [];
-        notifList.innerHTML = items.length
-            ? items.map(renderNotifItem).join('')
-            : '<div class="notif-empty">Nenhuma notificação não lida</div>';
+        // Botão Ver lidas / Ver não lidas
+        const btnVerLidas = document.getElementById('notif-ver-lidas');
+        if (btnVerLidas) {
+            const temLidas = (data.lidas ?? []).length > 0;
+            btnVerLidas.style.display = temLidas || notifMostrandoLidas ? '' : 'none';
+            btnVerLidas.textContent = notifMostrandoLidas ? 'Ver não lidas' : 'Ver lidas';
+        }
 
-        // Click em item
-        notifList.querySelectorAll('.notif-item').forEach(item => {
-            item.addEventListener('click', async () => {
-                const id   = item.dataset.id;
-                const link = item.dataset.link;
-                await fetch(`/notificacoes/${id}/lida`, { method: 'PATCH', headers: { 'X-CSRF-TOKEN': CSRF } });
-                item.classList.remove('notif-item--nao-lida');
-                if (link && link !== '#') window.location.href = link;
-                await carregarNotificacoes();
-            });
-        });
+        // Lista
+        if (notifMostrandoLidas) {
+            renderizarListaNotif(data.lidas ?? [], 'Nenhuma notificação lida');
+        } else {
+            renderizarListaNotif(data.nao_lidas ?? [], 'Nenhuma notificação não lida');
+        }
     } catch (e) {
         // silencioso
     }
@@ -243,8 +265,22 @@ notifToggle?.addEventListener('click', (e) => {
 
 document.getElementById('notif-todas-lidas')?.addEventListener('click', async () => {
     await fetch('/notificacoes/todas-lidas', { method: 'POST', headers: { 'X-CSRF-TOKEN': CSRF } });
+    notifMostrandoLidas = false;
     await carregarNotificacoes();
     alerta('success', 'Todas as notificações foram marcadas como lidas.');
+});
+
+document.getElementById('notif-ver-lidas')?.addEventListener('click', () => {
+    notifMostrandoLidas = !notifMostrandoLidas;
+    const data = notifDadosCache;
+    if (!data) return;
+    const btnVerLidas = document.getElementById('notif-ver-lidas');
+    if (btnVerLidas) btnVerLidas.textContent = notifMostrandoLidas ? 'Ver não lidas' : 'Ver lidas';
+    if (notifMostrandoLidas) {
+        renderizarListaNotif(data.lidas ?? [], 'Nenhuma notificação lida');
+    } else {
+        renderizarListaNotif(data.nao_lidas ?? [], 'Nenhuma notificação não lida');
+    }
 });
 
 // Polling de notificações a cada 60 segundos
@@ -283,8 +319,9 @@ searchToggle?.addEventListener('click', (e) => {
     }
 });
 
-// Impede que cliques dentro do painel de busca fechem o dropdown
-document.getElementById('search-panel')?.addEventListener('click', (e) => e.stopPropagation());
+// Impede que cliques/mousedown dentro do painel de busca fechem o dropdown
+document.getElementById('search-panel')?.addEventListener('click',     (e) => e.stopPropagation());
+document.getElementById('search-panel')?.addEventListener('mousedown', (e) => e.stopPropagation());
 
 searchInput?.addEventListener('input', () => {
     clearTimeout(searchTimer);
@@ -315,7 +352,7 @@ async function buscarProdutos(termo) {
                     <div class="search-result-item__titulo">${p.text}</div>
                     <div class="search-result-item__meta">${p.codigo_interno ?? ''} ${p.marca ? '· ' + p.marca : ''} · Estoque: ${p.estoque ?? 0}</div>
                 </div>
-                <span class="search-result-item__preco">${formatarMoeda(p.preco_venda)}</span>
+                <span class="search-result-item__preco">${formatarMoeda(p.preco_venda ?? 0)}</span>
             </div>`
         ).join('');
     } catch (e) {

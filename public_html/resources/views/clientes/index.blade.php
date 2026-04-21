@@ -243,9 +243,10 @@ function abrirMenuCliente(event, id, nome) {
     if (left < 8) left = 8;
     if (top + 200 > window.innerHeight - 8) top = rect.top - 200 - 6;
 
-    menu.style.top     = top + 'px';
-    menu.style.left    = left + 'px';
-    menu.style.display = 'block';
+    menu.style.top           = top + 'px';
+    menu.style.left          = left + 'px';
+    menu.style.display       = 'flex';
+    menu.style.flexDirection = 'column';
 }
 
 function fecharMenuCli() {
@@ -259,6 +260,7 @@ document.addEventListener('scroll', fecharMenuCli, true);
 
 // ── Ações ────────────────────────────────────────────────────
 function abrirModalNovoCliente() {
+    _clienteEditandoId = null;
     document.getElementById('modal-cli-titulo').textContent = 'Novo Cliente';
     document.getElementById('form-cliente').reset();
     document.getElementById('form-cliente').action = '{{ route("clientes.store") }}';
@@ -269,6 +271,7 @@ function abrirModalNovoCliente() {
 }
 
 async function editarCliente(id) {
+    _clienteEditandoId = id;
     document.getElementById('modal-cli-titulo').textContent = 'Editar Cliente';
     document.getElementById('form-cliente').action = `/clientes/${id}`;
     document.getElementById('form-cliente-method').value = 'PUT';
@@ -310,12 +313,189 @@ async function editarCliente(id) {
         document.getElementById('cli-iss-retido').value      = p.iss_retido      ?? '0';
         document.getElementById('cli-consumidor-final').value= p.consumidor_final?? '0';
         document.getElementById('cli-produtor-rural').value  = p.produtor_rural  ?? '0';
+        document.getElementById('cli-tabela-preco').value    = p.tabela_preco_id ?? '';
         document.getElementById('cli-observacoes').value     = p.observacoes     ?? '';
 
         toggleTipoPessoa();
     } catch(e) {
         alerta('error', 'Erro ao carregar dados do cliente.');
         document.getElementById('modal-cliente').style.display = 'none';
+    }
+}
+
+// ── Cashback do cliente ───────────────────────────────────────
+async function carregarCashbackCliente(clienteId, pagina) {
+    const el  = document.getElementById('cli-cb-conteudo');
+    const pg  = document.getElementById('cli-cb-paginacao');
+    const tot = document.getElementById('cli-cb-totais');
+    if (!el) return;
+    el.innerHTML  = '<div style="text-align:center;padding:40px;color:#9ca3af;font-size:.85rem;">Carregando...</div>';
+    pg.innerHTML  = '';
+    tot.innerHTML = '';
+
+    try {
+        const res  = await fetch(`/clientes/${clienteId}/cashback?page=${pagina}`, { headers: { 'Accept': 'application/json' } });
+        const json = await res.json();
+        const d    = json.dados ?? {};
+        const itens = d.itens ?? [];
+
+        // Totalizadores
+        tot.innerHTML = `
+            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px 16px;">
+                <div style="font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#166534;margin-bottom:4px;">Saldo Disponível</div>
+                <div style="font-size:1.2rem;font-weight:800;color:#16a34a;">R$ ${d.saldo ?? '0,00'}</div>
+            </div>
+            <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:10px;padding:12px 16px;">
+                <div style="font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#075985;margin-bottom:4px;">Total Ganho</div>
+                <div style="font-size:1.2rem;font-weight:800;color:#0369a1;">R$ ${d.creditos ?? '0,00'}</div>
+            </div>
+            <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:12px 16px;">
+                <div style="font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#9a3412;margin-bottom:4px;">Total Utilizado</div>
+                <div style="font-size:1.2rem;font-weight:800;color:#c2410c;">R$ ${d.debitos ?? '0,00'}</div>
+            </div>`;
+
+        if (!itens.length) {
+            el.innerHTML = '<div style="text-align:center;padding:40px;color:#9ca3af;font-size:.85rem;">Nenhuma movimentação de cashback encontrada.</div>';
+            return;
+        }
+
+        let html = '<table style="width:100%;border-collapse:collapse;font-size:.8rem;">'
+            + '<thead><tr style="background:#f9fafb;">'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Data</th>'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Origem</th>'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Tipo</th>'
+            + '<th style="padding:8px 10px;text-align:right;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Valor</th>'
+            + '<th style="padding:8px 10px;text-align:right;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Saldo Após</th>'
+            + '<th style="padding:8px 10px;border-bottom:1px solid #e5e7eb;"></th>'
+            + '</tr></thead><tbody>';
+
+        itens.forEach(m => {
+            const isCredito = m.tipo === 'credito';
+            const origemLabel = (m.origem === 'os' ? 'OS' : m.origem === 'pdv' ? 'PDV' : (m.origem ?? '—')).toUpperCase();
+            const origemCor   = m.origem === 'os' ? '#e63946' : m.origem === 'pdv' ? '#3b82f6' : '#9ca3af';
+
+            const btnVer = m.origem_id
+                ? `<button type="button" onclick="verDetalheNegociacao(${clienteId},'${m.origem}',${m.origem_id})"
+                        style="padding:3px 9px;border-radius:6px;border:1px solid #e5e7eb;background:#fff;font-size:.72rem;cursor:pointer;color:#374151;white-space:nowrap;"
+                        onmouseover="this.style.borderColor='#6366f1';this.style.color='#6366f1'"
+                        onmouseout="this.style.borderColor='#e5e7eb';this.style.color='#374151'">
+                        Ver venda
+                   </button>`
+                : '—';
+
+            html += `<tr style="border-bottom:1px solid #f1f5f9;">
+                <td style="padding:8px 10px;color:#374151;">${m.data ?? '—'}</td>
+                <td style="padding:8px 10px;">
+                    <span style="background:${origemCor}15;color:${origemCor};border:1px solid ${origemCor}40;padding:1px 7px;border-radius:20px;font-size:.68rem;font-weight:700;">${origemLabel} #${m.origem_id ?? '—'}</span>
+                </td>
+                <td style="padding:8px 10px;">
+                    <span style="background:${isCredito ? '#f0fdf4' : '#fff7ed'};color:${isCredito ? '#16a34a' : '#c2410c'};border:1px solid ${isCredito ? '#bbf7d0' : '#fed7aa'};padding:2px 8px;border-radius:20px;font-size:.68rem;font-weight:700;">${isCredito ? 'Ganho' : 'Utilizado'}</span>
+                </td>
+                <td style="padding:8px 10px;text-align:right;font-weight:700;color:${isCredito ? '#16a34a' : '#c2410c'};">${isCredito ? '+' : '-'} R$ ${m.valor}</td>
+                <td style="padding:8px 10px;text-align:right;color:#374151;">R$ ${m.saldo_apos}</td>
+                <td style="padding:8px 10px;text-align:center;">${btnVer}</td>
+            </tr>`;
+        });
+
+        html += '</tbody></table>';
+        el.innerHTML = html;
+
+        if (d.paginas > 1) {
+            let pgHtml = '';
+            for (let i = 1; i <= d.paginas; i++) {
+                const ativo = i === d.pagina;
+                pgHtml += `<button type="button" onclick="carregarCashbackCliente(${clienteId},${i})"
+                    style="padding:4px 10px;border-radius:6px;border:1px solid ${ativo ? '#e63946' : '#e5e7eb'};background:${ativo ? '#e63946' : '#fff'};color:${ativo ? '#fff' : '#374151'};font-size:.78rem;cursor:pointer;">${i}</button>`;
+            }
+            pg.innerHTML = pgHtml;
+        }
+    } catch(e) {
+        el.innerHTML = '<div style="text-align:center;padding:40px;color:#ef4444;font-size:.85rem;">Erro ao carregar cashback.</div>';
+    }
+}
+
+function verDetalheNegociacao(clienteId, tipo, origemId) {
+    verDetalheNeg(clienteId, tipo, origemId, origemId);
+}
+
+// ── Extrato Financeiro do cliente ─────────────────────────────
+const FIN_ORIGEM_LABEL = { os: 'OS', pdv: 'PDV', manual: 'Manual', compra: 'Compra' };
+
+async function carregarExtratoCliente(clienteId, pagina) {
+    const el = document.getElementById('cli-fin-conteudo');
+    const pg = document.getElementById('cli-fin-paginacao');
+    const tot = document.getElementById('cli-fin-totais');
+    if (!el) return;
+    el.innerHTML  = '<div style="text-align:center;padding:40px;color:#9ca3af;font-size:.85rem;">Carregando...</div>';
+    pg.innerHTML  = '';
+    tot.innerHTML = '';
+
+    try {
+        const res  = await fetch(`/clientes/${clienteId}/extrato?page=${pagina}`, { headers: { 'Accept': 'application/json' } });
+        const json = await res.json();
+        const d    = json.dados ?? {};
+        const itens = d.itens ?? [];
+
+        // Totalizadores
+        tot.innerHTML = `
+            <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:12px 16px;">
+                <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#92400e;margin-bottom:4px;">Em Aberto</div>
+                <div style="font-size:1.2rem;font-weight:800;color:#b45309;">R$ ${d.aberto ?? '0,00'}</div>
+            </div>
+            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px 16px;">
+                <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#166534;margin-bottom:4px;">Total Pago</div>
+                <div style="font-size:1.2rem;font-weight:800;color:#16a34a;">R$ ${d.pago ?? '0,00'}</div>
+            </div>`;
+
+        if (!itens.length) {
+            el.innerHTML = '<div style="text-align:center;padding:40px;color:#9ca3af;font-size:.85rem;">Nenhuma transação financeira encontrada.</div>';
+            return;
+        }
+
+        let html = '<table style="width:100%;border-collapse:collapse;font-size:.8rem;">'
+            + '<thead><tr style="background:#f9fafb;">'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Descrição</th>'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Origem</th>'
+            + '<th style="padding:8px 10px;text-align:right;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Valor</th>'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Vencimento</th>'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Pagamento</th>'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Status</th>'
+            + '</tr></thead><tbody>';
+
+        itens.forEach(f => {
+            let badgeBg, badgeColor, badgeLabel;
+            if (f.status === 'pago') {
+                badgeBg = '#f0fdf4'; badgeColor = '#16a34a'; badgeLabel = 'Pago';
+            } else if (f.vencida) {
+                badgeBg = '#fff7ed'; badgeColor = '#c2410c'; badgeLabel = 'Vencida';
+            } else {
+                badgeBg = '#fffbeb'; badgeColor = '#b45309'; badgeLabel = 'Em Aberto';
+            }
+            const origemLabel = FIN_ORIGEM_LABEL[f.origem] ?? f.origem ?? '—';
+            html += `<tr style="border-bottom:1px solid #f1f5f9;">
+                <td style="padding:8px 10px;color:#111827;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${(f.descricao ?? '').replace(/"/g,'&quot;')}">${f.descricao ?? '—'}</td>
+                <td style="padding:8px 10px;"><span style="background:#f0f9ff;color:#0369a1;border:1px solid #bae6fd;padding:1px 6px;border-radius:20px;font-size:.68rem;font-weight:700;">${origemLabel}</span></td>
+                <td style="padding:8px 10px;text-align:right;font-weight:700;color:${f.tipo === 'receber' ? '#16a34a' : '#e63946'};">${f.tipo === 'receber' ? '+' : '-'} R$ ${f.valor}</td>
+                <td style="padding:8px 10px;color:#374151;">${f.data_vencimento ?? '—'}</td>
+                <td style="padding:8px 10px;color:#374151;">${f.data_pagamento ?? '—'}</td>
+                <td style="padding:8px 10px;"><span style="background:${badgeBg};color:${badgeColor};border:1px solid ${badgeColor}40;padding:2px 8px;border-radius:20px;font-size:.68rem;font-weight:700;">${badgeLabel}</span></td>
+            </tr>`;
+        });
+
+        html += '</tbody></table>';
+        el.innerHTML = html;
+
+        if (d.paginas > 1) {
+            let pgHtml = '';
+            for (let i = 1; i <= d.paginas; i++) {
+                const ativo = i === d.pagina;
+                pgHtml += `<button onclick="carregarExtratoCliente(${clienteId},${i})"
+                    style="padding:4px 10px;border-radius:6px;border:1px solid ${ativo ? '#e63946' : '#e5e7eb'};background:${ativo ? '#e63946' : '#fff'};color:${ativo ? '#fff' : '#374151'};font-size:.78rem;cursor:pointer;">${i}</button>`;
+            }
+            pg.innerHTML = pgHtml;
+        }
+    } catch(e) {
+        el.innerHTML = '<div style="text-align:center;padding:40px;color:#ef4444;font-size:.85rem;">Erro ao carregar extrato financeiro.</div>';
     }
 }
 
@@ -382,7 +562,7 @@ async function carregarNegociacoes(pagina) {
             </td>
             <td style="font-weight:700;font-size:.88rem;text-align:right;">${valor}</td>
             <td>
-                <button onclick="verDetalheNeg(${_negClienteId},'${item.tipo}',${item.id},'${item.numero}')"
+                <button type="button" onclick="verDetalheNeg(${_negClienteId},'${item.tipo}',${item.id},'${item.numero}')"
                         style="padding:4px 10px;border-radius:7px;border:1px solid #e5e7eb;background:#fff;cursor:pointer;font-size:.75rem;color:#374151;white-space:nowrap;transition:all .12s;"
                         onmouseover="this.style.borderColor='#e63946';this.style.color='#e63946'"
                         onmouseout="this.style.borderColor='#e5e7eb';this.style.color='#374151'">
@@ -645,6 +825,204 @@ function abrirAbaCliente(abaId) {
     if (btn) { btn.style.borderBottomColor = '#e63946'; btn.style.color = '#e63946'; btn.style.fontWeight = '500'; }
     const conteudo = document.getElementById(abaId);
     if (conteudo) conteudo.style.display = 'block';
+
+    if (abaId === 'cli-aba-agendamentos' && _clienteEditandoId) {
+        carregarAgendamentosCliente(_clienteEditandoId, 1);
+    }
+    if (abaId === 'cli-aba-financeiro' && _clienteEditandoId) {
+        carregarExtratoCliente(_clienteEditandoId, 1);
+    }
+    if (abaId === 'cli-aba-cashback' && _clienteEditandoId) {
+        carregarCashbackCliente(_clienteEditandoId, 1);
+    }
+    if (abaId === 'cli-aba-negociacoes') {
+        if (_clienteEditandoId) {
+            carregarNegociacoesModal(_clienteEditandoId, 1);
+        } else {
+            const el = document.getElementById('cli-neg-conteudo');
+            if (el) el.innerHTML = '<div style="text-align:center;padding:40px;color:#9ca3af;font-size:.85rem;">Salve o cliente primeiro para visualizar o histórico de negociações.</div>';
+        }
+    }
+}
+
+// ── Negociações dentro do modal de edição ────────────────────
+async function carregarNegociacoesModal(clienteId, pagina) {
+    const el = document.getElementById('cli-neg-conteudo');
+    const pg = document.getElementById('cli-neg-paginacao');
+    if (!el) return;
+
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#9ca3af;font-size:.85rem;">Carregando...</div>';
+    if (pg) pg.innerHTML = '';
+
+    try {
+        const res  = await fetch(`/clientes/${clienteId}/negociacoes?page=${pagina}`, { headers: { 'Accept': 'application/json' } });
+        const json = await res.json();
+        const d    = json.dados ?? {};
+        const itens = d.itens ?? [];
+
+        if (!itens.length) {
+            el.innerHTML = `<div style="text-align:center;padding:48px;color:#9ca3af;">
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" stroke-width="1.5" style="margin:0 auto 10px;display:block;">
+                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/>
+                </svg>
+                <p style="font-size:.88rem;margin:0;">Nenhuma negociação registrada para este cliente.</p>
+            </div>`;
+            return;
+        }
+
+        const fmt = v => 'R$ ' + parseFloat(v ?? 0).toFixed(2).replace('.', ',');
+
+        const rows = itens.map(item => {
+            const tipoCor   = NEG_TIPO_COR[item.tipo]   ?? '#9ca3af';
+            const tipoLabel = NEG_TIPO_LABEL[item.tipo] ?? item.tipo;
+            const placa = item.placa
+                ? `<span style="font-family:'DM Mono',monospace;font-size:.72rem;font-weight:700;background:#1e2535;color:#fff;padding:2px 6px;border-radius:4px;">${item.placa}</span>`
+                : '<span style="color:#d1d5db;">—</span>';
+            return `<tr>
+                <td>
+                    <span style="font-family:'DM Mono',monospace;font-size:.82rem;font-weight:700;color:${tipoCor};">${item.numero}</span>
+                </td>
+                <td style="font-size:.78rem;color:#374151;">${item.data_fmt}</td>
+                <td>
+                    <span style="font-size:.68rem;font-weight:700;padding:2px 7px;border-radius:10px;
+                                 background:${item.situacao_cor}20;color:${item.situacao_cor};border:1px solid ${item.situacao_cor}40;">
+                        ${item.situacao}
+                    </span>
+                </td>
+                <td>
+                    <span style="font-size:.68rem;font-weight:700;padding:2px 7px;border-radius:8px;
+                                 background:${tipoCor}15;color:${tipoCor};">
+                        ${tipoLabel}
+                    </span>
+                </td>
+                <td>${placa}
+                    ${item.veiculo ? `<div style="font-size:.67rem;color:#9ca3af;margin-top:1px;">${item.veiculo}</div>` : ''}
+                </td>
+                <td style="font-weight:700;font-size:.86rem;text-align:right;">${fmt(item.valor_total)}</td>
+                <td>
+                    <button onclick="verDetalheNeg(${clienteId},'${item.tipo}',${item.id},'${item.numero}')"
+                            style="padding:3px 9px;border-radius:6px;border:1px solid #e5e7eb;background:#fff;
+                                   cursor:pointer;font-size:.72rem;color:#374151;white-space:nowrap;transition:all .12s;"
+                            onmouseover="this.style.borderColor='#e63946';this.style.color='#e63946'"
+                            onmouseout="this.style.borderColor='#e5e7eb';this.style.color='#374151'">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+                        </svg>
+                        Ver
+                    </button>
+                </td>
+            </tr>`;
+        }).join('');
+
+        el.innerHTML = `
+            <table class="erp-table" style="font-size:.82rem;">
+                <thead>
+                    <tr>
+                        <th>Número</th>
+                        <th>Data</th>
+                        <th>Situação</th>
+                        <th>Tipo</th>
+                        <th>Veículo / Placa</th>
+                        <th style="text-align:right;">Valor Total</th>
+                        <th style="width:60px;"></th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>`;
+
+        // Paginação dentro da aba
+        if (pg && d.paginas > 1) {
+            let btns = '';
+            for (let p = 1; p <= d.paginas; p++) {
+                const ativo = p === d.pagina;
+                btns += `<button type="button" onclick="carregarNegociacoesModal(${clienteId},${p})"
+                    style="padding:4px 9px;border-radius:6px;border:1px solid ${ativo?'#e63946':'#e5e7eb'};
+                           background:${ativo?'#e63946':'#fff'};color:${ativo?'#fff':'#374151'};
+                           cursor:pointer;font-size:.75rem;min-width:30px;">${p}</button>`;
+            }
+            pg.innerHTML = `
+                <span style="font-size:.75rem;color:#9ca3af;">
+                    ${d.total} registro(s) · página ${d.pagina}/${d.paginas}
+                </span>
+                <div style="display:flex;gap:4px;">${btns}</div>`;
+        } else if (pg) {
+            pg.innerHTML = `<span style="font-size:.75rem;color:#9ca3af;">${d.total} registro(s)</span>`;
+        }
+
+    } catch (err) {
+        el.innerHTML = '<div style="text-align:center;padding:32px;color:#ef4444;font-size:.85rem;">Erro ao carregar negociações.</div>';
+    }
+}
+
+// ── Agendamentos do cliente ───────────────────────────────────
+let _clienteEditandoId = null;
+
+const AGD_STATUS_COR   = { agendado: '#f59e0b', concluido: '#10b981', cancelado: '#ef4444' };
+const AGD_STATUS_LABEL = { agendado: 'Agendado', concluido: 'Concluído', cancelado: 'Cancelado' };
+
+async function carregarAgendamentosCliente(clienteId, pagina) {
+    const el = document.getElementById('cli-agendamentos-conteudo');
+    const pg = document.getElementById('cli-agendamentos-paginacao');
+    if (!el) return;
+    el.innerHTML = '<div style="text-align:center;padding:40px;color:#9ca3af;font-size:.85rem;">Carregando...</div>';
+    pg.innerHTML = '';
+
+    try {
+        const res  = await fetch(`/clientes/${clienteId}/agendamentos?page=${pagina}`, { headers: { 'Accept': 'application/json' } });
+        const json = await res.json();
+        const d    = json.dados ?? {};
+        const itens = d.itens ?? [];
+
+        if (!itens.length) {
+            el.innerHTML = `<div style="text-align:center;padding:48px;color:#9ca3af;">
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" stroke-width="1.5" style="margin:0 auto 10px;display:block;"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <p style="font-size:.88rem;margin:0 0 14px;">Nenhum agendamento para este cliente.</p>
+                <a href="{{ route('agendamentos.index') }}" class="btn btn--secondary btn--sm" target="_blank">Novo Agendamento</a>
+            </div>`;
+            return;
+        }
+
+        let html = '<table style="width:100%;border-collapse:collapse;font-size:.8rem;">'
+            + '<thead><tr style="background:#f9fafb;">'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Data</th>'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Hora</th>'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Status</th>'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Veículo</th>'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Técnico</th>'
+            + '<th style="padding:8px 10px;text-align:left;color:#6b7280;font-weight:600;border-bottom:1px solid #e5e7eb;">Detalhes</th>'
+            + '</tr></thead><tbody>';
+
+        itens.forEach(a => {
+            const cor   = AGD_STATUS_COR[a.status]   ?? '#9ca3af';
+            const label = AGD_STATUS_LABEL[a.status] ?? a.status;
+            html += `<tr style="border-bottom:1px solid #f1f5f9;">
+                <td style="padding:8px 10px;color:#111827;font-weight:500;">${a.data_fmt ?? '—'}</td>
+                <td style="padding:8px 10px;color:#374151;">${a.horario ?? '—'}</td>
+                <td style="padding:8px 10px;">
+                    <span style="background:${cor}20;color:${cor};border:1px solid ${cor}40;padding:2px 8px;border-radius:20px;font-size:.7rem;font-weight:700;">${label}</span>
+                </td>
+                <td style="padding:8px 10px;color:#374151;">${a.veiculo ?? '—'}</td>
+                <td style="padding:8px 10px;color:#374151;">${a.tecnico ?? '—'}</td>
+                <td style="padding:8px 10px;color:#6b7280;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${(a.detalhes ?? '').replace(/"/g,'&quot;')}">${a.detalhes ?? '—'}</td>
+            </tr>`;
+        });
+
+        html += '</tbody></table>';
+        el.innerHTML = html;
+
+        // Paginação
+        if (d.paginas > 1) {
+            let pgHtml = '';
+            for (let i = 1; i <= d.paginas; i++) {
+                const ativo = i === d.pagina;
+                pgHtml += `<button onclick="carregarAgendamentosCliente(${clienteId},${i})"
+                    style="padding:4px 10px;border-radius:6px;border:1px solid ${ativo ? '#e63946' : '#e5e7eb'};background:${ativo ? '#e63946' : '#fff'};color:${ativo ? '#fff' : '#374151'};font-size:.78rem;cursor:pointer;">${i}</button>`;
+            }
+            pg.innerHTML = pgHtml;
+        }
+    } catch(e) {
+        el.innerHTML = '<div style="text-align:center;padding:40px;color:#ef4444;font-size:.85rem;">Erro ao carregar agendamentos.</div>';
+    }
 }
 
 // ── Toggle PF/PJ ─────────────────────────────────────────────

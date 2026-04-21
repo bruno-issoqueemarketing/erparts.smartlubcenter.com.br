@@ -28,8 +28,9 @@ class WhatsAppService
             if ($response->successful()) return true;
 
             Log::warning('WhatsApp: falha no envio de texto', [
+                'url'    => rtrim($config->endpoint, '/') . '/message/sendText/' . $config->instancia,
                 'status' => $response->status(),
-                'body'   => $response->body(),
+                'body'   => substr($response->body(), 0, 300),
             ]);
             return false;
 

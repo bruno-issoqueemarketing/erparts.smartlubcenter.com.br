@@ -329,8 +329,10 @@ class RequisicaoAlmoxarifado extends Model
         'devolvida_em' => 'datetime',
     ];
 
-    public function os(): BelongsTo       { return $this->belongsTo(OrdemServico::class, 'os_id'); }
-    public function itens(): HasMany      { return $this->hasMany(RequisicaoItem::class, 'requisicao_id'); }
+    public function os(): BelongsTo      { return $this->belongsTo(OrdemServico::class, 'os_id'); }
+    public function tecnico(): BelongsTo { return $this->belongsTo(Tecnico::class, 'tecnico_id'); }
+    public function usuario(): BelongsTo { return $this->belongsTo(Usuario::class, 'usuario_id'); }
+    public function itens(): HasMany     { return $this->hasMany(RequisicaoItem::class, 'requisicao_id'); }
 }
 
 

@@ -243,16 +243,17 @@ class OrdemServicoController extends Controller
 
             if ($request->has('produtos') || $request->has('servicos') || $request->has('avulsos')) {
                 $this->sincronizarItens($ordemServico, $request);
-                $this->recalcularTotal($ordemServico);
                 $this->atualizarRequisicao($ordemServico, $request);
             }
+
+            $this->recalcularTotal($ordemServico);
 
             if ($request->has('procedencias')) {
                 $this->sincronizarProcedencias($ordemServico, $request);
             }
 
             DB::commit();
-            return $this->jsonSucesso('OS atualizada com sucesso!');
+            return $this->jsonSucesso('OS atualizada com sucesso!', ['id' => $ordemServico->id]);
         } catch (\Exception $e) {
             DB::rollBack();
             return $this->jsonErro('Erro: ' . $e->getMessage());

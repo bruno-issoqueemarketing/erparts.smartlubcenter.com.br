@@ -50,14 +50,8 @@
             pointer-events: none;
         }
 
-        .login-brand { display: flex; align-items: center; gap: 12px; z-index: 1; }
-        .login-brand__mark {
-            width: 40px; height: 40px;
-            background: #e63946;
-            border-radius: 12px;
-            display: flex; align-items: center; justify-content: center;
-        }
-        .login-brand__name { font-size: 1.3rem; font-weight: 700; color: #fff; letter-spacing: -.3px; }
+        .login-brand { display: flex; align-items: center; z-index: 1; }
+        .login-brand__logo { height: 56px; width: auto; object-fit: contain; }
 
         .login-visual__content { z-index: 1; }
         .login-visual__headline {
@@ -131,6 +125,8 @@
         .login-options { display: flex; align-items: center; justify-content: space-between; }
         .login-lembrar { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: #6b7280; cursor: pointer; }
         .login-lembrar input { accent-color: #e63946; width: 15px; height: 15px; }
+        .link-esqueci { font-size: .82rem; color: #e63946; text-decoration: none; font-weight: 500; transition: color .15s; }
+        .link-esqueci:hover { color: #c1121f; text-decoration: underline; }
 
         .btn-login {
             height: 46px;
@@ -171,13 +167,7 @@
     {{-- Visual esquerdo --}}
     <div class="login-visual">
         <div class="login-brand">
-            <div class="login-brand__mark">
-                <svg width="22" height="22" viewBox="0 0 36 36" fill="none">
-                    <path d="M8 10h12a6 6 0 010 12H8V10z" fill="white" opacity=".9"/>
-                    <path d="M14 22h10a4 4 0 010 8H14v-8z" fill="white" opacity=".6"/>
-                </svg>
-            </div>
-            <span class="login-brand__name">ERParts</span>
+            <img src="{{ asset('images/logotipo.png') }}" alt="ERParts" class="login-brand__logo">
         </div>
 
         <div class="login-visual__content">
@@ -230,6 +220,7 @@
                 <label class="login-lembrar">
                     <input type="checkbox" name="lembrar" value="1"> Lembrar de mim
                 </label>
+                <a href="{{ route('password.request') }}" class="link-esqueci">Esqueci minha senha</a>
             </div>
 
             <button type="submit" class="btn-login">Entrar no sistema</button>

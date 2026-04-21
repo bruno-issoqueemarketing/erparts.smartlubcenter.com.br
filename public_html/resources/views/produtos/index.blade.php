@@ -256,6 +256,136 @@
     min-width:200px;
 "></div>
 
+{{-- Modal Movimentações (standalone) --}}
+<div id="modal-mov-idx"
+     style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px;">
+    <div style="background:#fff;border-radius:16px;width:860px;max-width:98vw;margin:auto;box-shadow:0 24px 64px rgba(0,0,0,.2);">
+
+        {{-- Header --}}
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1px solid #e5e7eb;">
+            <div>
+                <h2 id="mov-idx-titulo" style="font-size:1rem;font-weight:600;color:#111827;">Movimentações</h2>
+                <p id="mov-idx-subtitulo" style="font-size:.78rem;color:#9ca3af;margin-top:2px;"></p>
+            </div>
+            <button onclick="document.getElementById('modal-mov-idx').style.display='none'"
+                    style="padding:6px;border-radius:8px;color:#9ca3af;background:none;border:none;cursor:pointer;"
+                    onmouseover="this.style.background='#f3f4f6'" onmouseout="this.style.background='none'">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+
+        {{-- Corpo --}}
+        <div style="padding:20px 24px;">
+
+            {{-- Loading --}}
+            <div id="mov-idx-loading" style="text-align:center;padding:48px;color:#9ca3af;font-size:.85rem;">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     style="animation:spin 1s linear infinite;vertical-align:-5px;margin-right:6px;display:inline-block;">
+                    <path d="M21 12a9 9 0 11-6.219-8.56"/>
+                </svg>
+                Carregando movimentações...
+            </div>
+
+            {{-- Empty --}}
+            <div id="mov-idx-empty" style="display:none;text-align:center;padding:48px;color:#9ca3af;">
+                <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" stroke-width="1.5" style="margin:0 auto 10px;display:block;">
+                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                </svg>
+                <p style="font-size:.85rem;">Nenhuma movimentação encontrada.</p>
+            </div>
+
+            {{-- Tabela --}}
+            <div id="mov-idx-tabela" style="display:none;">
+                <div style="overflow-x:auto;">
+                    <table style="width:100%;border-collapse:collapse;font-size:.8rem;">
+                        <thead>
+                            <tr style="background:#f9fafb;border-bottom:2px solid #e5e7eb;">
+                                <th style="padding:9px 10px;font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.04em;text-align:left;">Data / Hora</th>
+                                <th style="padding:9px 10px;font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.04em;text-align:left;">Referência</th>
+                                <th style="padding:9px 10px;font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.04em;text-align:center;">Tipo</th>
+                                <th style="padding:9px 10px;font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.04em;text-align:left;">Fornecedor / Cliente</th>
+                                <th style="padding:9px 10px;font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.04em;text-align:right;">Qtd</th>
+                                <th style="padding:9px 10px;font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.04em;text-align:right;">Valor Unit.</th>
+                                <th style="padding:9px 10px;font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;letter-spacing:.04em;text-align:center;">Ação</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mov-idx-tbody"></tbody>
+                    </table>
+                </div>
+
+                {{-- Paginação --}}
+                <div id="mov-idx-paginacao"
+                     style="display:flex;align-items:center;justify-content:space-between;padding:12px 4px 0;margin-top:8px;border-top:1px solid #f1f5f9;flex-wrap:wrap;gap:8px;">
+                    <span id="mov-idx-info" style="font-size:.78rem;color:#9ca3af;"></span>
+                    <div id="mov-idx-paginas" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Modal detalhe de movimentação (reutilizado) --}}
+<div id="modal-mov-idx-detalhe"
+     style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1100;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:14px;width:480px;max-width:96vw;box-shadow:0 20px 60px rgba(0,0,0,.25);overflow:hidden;">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid #e5e7eb;">
+            <h3 id="movd-titulo" style="font-size:1rem;font-weight:600;color:#111827;">Detalhes</h3>
+            <button onclick="document.getElementById('modal-mov-idx-detalhe').style.display='none'"
+                    style="padding:5px;border-radius:7px;color:#9ca3af;background:none;border:none;cursor:pointer;"
+                    onmouseover="this.style.background='#f3f4f6'" onmouseout="this.style.background='none'">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <div id="movd-loading" style="text-align:center;padding:36px;color:#9ca3af;font-size:.82rem;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 style="animation:spin 1s linear infinite;vertical-align:-4px;margin-right:6px;"><path d="M21 12a9 9 0 11-6.219-8.56"/></svg>
+            Carregando...
+        </div>
+        <div id="movd-body" style="display:none;padding:20px;">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;">
+                <div>
+                    <p style="font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;margin-bottom:3px;">Referência</p>
+                    <p id="movd-ref" style="font-size:.88rem;font-weight:700;color:#1e40af;font-family:monospace;"></p>
+                </div>
+                <div>
+                    <p id="movd-pessoa-label" style="font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;margin-bottom:3px;">Pessoa</p>
+                    <p id="movd-pessoa" style="font-size:.85rem;color:#374151;"></p>
+                </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;">
+                <div>
+                    <p style="font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;margin-bottom:3px;">Data</p>
+                    <p id="movd-data" style="font-size:.85rem;color:#374151;"></p>
+                </div>
+                <div>
+                    <p style="font-size:.68rem;font-weight:600;color:#9ca3af;text-transform:uppercase;margin-bottom:3px;">Status</p>
+                    <p id="movd-status" style="font-size:.85rem;color:#374151;"></p>
+                </div>
+            </div>
+            <div style="border-top:1px solid #f1f5f9;margin:14px 0;"></div>
+            <p style="font-size:.72rem;font-weight:600;color:#9ca3af;text-transform:uppercase;margin-bottom:10px;">Este produto na movimentação</p>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px;">
+                <div style="background:#f9fafb;border-radius:8px;padding:10px 12px;text-align:center;">
+                    <p style="font-size:.67rem;color:#9ca3af;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Quantidade</p>
+                    <p id="movd-qtd" style="font-size:1rem;font-weight:700;color:#111827;"></p>
+                </div>
+                <div style="background:#f9fafb;border-radius:8px;padding:10px 12px;text-align:center;">
+                    <p style="font-size:.67rem;color:#9ca3af;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Valor Unit.</p>
+                    <p id="movd-vunit" style="font-size:1rem;font-weight:700;color:#111827;"></p>
+                </div>
+                <div style="background:#f0fdf4;border-radius:8px;padding:10px 12px;text-align:center;">
+                    <p style="font-size:.67rem;color:#9ca3af;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Subtotal</p>
+                    <p id="movd-subtotal" style="font-size:1rem;font-weight:700;color:#15803d;"></p>
+                </div>
+            </div>
+            <div style="background:#eff6ff;border-radius:8px;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-size:.8rem;color:#1e40af;font-weight:500;">Total do documento</span>
+                <span id="movd-total" style="font-size:.95rem;font-weight:700;color:#1e40af;"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
 {{-- Modal Novo/Editar Produto --}}
 @include('produtos.modal-form')
 
@@ -275,7 +405,7 @@ function abrirMenuAcoes(event, id, titulo) {
     const menu = document.getElementById('menu-acoes-global');
 
     // Se já está aberto para o mesmo botão, fecha
-    if (_menuAcoesAtivo === id && menu.style.display === 'block') {
+    if (_menuAcoesAtivo === id && menu.style.display !== 'none') {
         menu.style.display = 'none';
         _menuAcoesAtivo = null;
         return;
@@ -306,6 +436,10 @@ function abrirMenuAcoes(event, id, titulo) {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg>
             Abrir no PDV
         </button>
+        <button class="mnu-item" onclick="abrirMovimentacoesProduto(${id},'${titulo.replace(/'/g,"\\'")}');fecharMenuAcoes()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            Ver Movimentações
+        </button>
         <div style="height:1px;background:#f1f5f9;margin:4px 0;"></div>
         <button class="mnu-item mnu-item--danger" onclick="excluirProduto(${id},'${titulo.replace(/'/g,"\\'")}');fecharMenuAcoes()">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
@@ -325,10 +459,11 @@ function abrirMenuAcoes(event, id, titulo) {
     if (left < 8) left = 8;
     if (top + menuH > window.innerHeight - 8) top = rect.top - menuH - 6;
 
-    menu.style.top     = top  + 'px';
-    menu.style.left    = left + 'px';
-    menu.style.display = 'block';
-    _menuAcoesAtivo    = id;
+    menu.style.top           = top  + 'px';
+    menu.style.left          = left + 'px';
+    menu.style.display       = 'flex';
+    menu.style.flexDirection = 'column';
+    _menuAcoesAtivo          = id;
 }
 
 function fecharMenuAcoes() {
@@ -895,5 +1030,144 @@ document.addEventListener('keydown', e => {
     style.textContent = '@keyframes spin { to { transform: rotate(360deg); } }';
     document.head.appendChild(style);
 })();
+
+// ── Movimentações (standalone modal) ────────────────────────
+const MOV_IDX_POR_PAG = 20;
+let _movIdxId     = null;
+let _movIdxLista  = [];
+let _movIdxPagina = 1;
+
+async function abrirMovimentacoesProduto(id, titulo) {
+    _movIdxId    = id;
+    _movIdxLista = [];
+    _movIdxPagina = 1;
+
+    document.getElementById('mov-idx-titulo').textContent    = 'Movimentações';
+    document.getElementById('mov-idx-subtitulo').textContent = titulo;
+    document.getElementById('mov-idx-loading').style.display = 'block';
+    document.getElementById('mov-idx-empty').style.display   = 'none';
+    document.getElementById('mov-idx-tabela').style.display  = 'none';
+    document.getElementById('modal-mov-idx').style.display   = 'flex';
+
+    try {
+        const res  = await fetch(`/produtos/${id}/movimentacoes`, { headers: { 'Accept': 'application/json' } });
+        const json = await res.json();
+
+        document.getElementById('mov-idx-loading').style.display = 'none';
+
+        if (json.sucesso && json.dados && json.dados.length > 0) {
+            _movIdxLista = json.dados;
+            document.getElementById('mov-idx-tabela').style.display = 'block';
+            _movIdxRenderizar();
+        } else {
+            document.getElementById('mov-idx-empty').style.display = 'block';
+        }
+    } catch {
+        document.getElementById('mov-idx-loading').style.display = 'none';
+        document.getElementById('mov-idx-empty').style.display   = 'block';
+    }
+}
+
+function _movIdxRenderizar() {
+    const total  = _movIdxLista.length;
+    const inicio = (_movIdxPagina - 1) * MOV_IDX_POR_PAG;
+    const fim    = Math.min(inicio + MOV_IDX_POR_PAG, total);
+    const pagina = _movIdxLista.slice(inicio, fim);
+
+    const tbody = document.getElementById('mov-idx-tbody');
+    tbody.innerHTML = pagina.map(m => {
+        const isEntrada = m.tipo === 'entrada';
+        const badge = isEntrada
+            ? `<span style="background:#dcfce7;color:#15803d;font-size:.68rem;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap;">↓ Entrada</span>`
+            : `<span style="background:#fef3c7;color:#92400e;font-size:.68rem;font-weight:600;padding:2px 8px;border-radius:20px;white-space:nowrap;">↑ Saída</span>`;
+        const data  = m.data ? new Date(m.data).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '—';
+        const valor = m.valor != null ? 'R$ ' + parseFloat(m.valor).toLocaleString('pt-BR', { minimumFractionDigits:2, maximumFractionDigits:2 }) : '—';
+        const qtd   = m.quantidade != null ? parseFloat(m.quantidade).toLocaleString('pt-BR', { minimumFractionDigits:0, maximumFractionDigits:3 }) : '—';
+        return `<tr style="border-bottom:1px solid #f3f4f6;" onmouseenter="this.style.background='#f9fafb'" onmouseleave="this.style.background=''">
+            <td style="padding:9px 10px;color:#374151;white-space:nowrap;">${data}</td>
+            <td style="padding:9px 10px;font-family:monospace;font-weight:600;color:#1e40af;white-space:nowrap;">${m.referencia ?? '—'}</td>
+            <td style="padding:9px 10px;text-align:center;">${badge}</td>
+            <td style="padding:9px 10px;color:#374151;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${m.pessoa ?? ''}">${m.pessoa ?? '—'}</td>
+            <td style="padding:9px 10px;text-align:right;font-weight:600;color:#374151;">${qtd}</td>
+            <td style="padding:9px 10px;text-align:right;color:#374151;">${valor}</td>
+            <td style="padding:9px 10px;text-align:center;">
+                <button type="button" onclick="movIdxVerDetalhe('${m.origem}',${m.origem_id})"
+                        style="padding:4px 10px;border:1px solid #e5e7eb;border-radius:6px;background:#fff;color:#374151;font-size:.75rem;cursor:pointer;"
+                        onmouseover="this.style.borderColor='#6366f1';this.style.color='#6366f1'"
+                        onmouseout="this.style.borderColor='#e5e7eb';this.style.color='#374151'">Ver</button>
+            </td>
+        </tr>`;
+    }).join('');
+
+    // Info
+    document.getElementById('mov-idx-info').textContent =
+        `Exibindo ${inicio + 1}–${fim} de ${total} movimentações`;
+
+    // Botões de página
+    const totalPags = Math.ceil(total / MOV_IDX_POR_PAG);
+    const divPags   = document.getElementById('mov-idx-paginas');
+    if (totalPags <= 1) { divPags.innerHTML = ''; return; }
+
+    let html = '';
+    if (_movIdxPagina > 1) {
+        html += `<button onclick="_movIdxIrPagina(${_movIdxPagina - 1})"
+                         style="padding:4px 10px;border:1px solid #e5e7eb;border-radius:6px;background:#fff;font-size:.78rem;cursor:pointer;">‹</button>`;
+    }
+    for (let p = Math.max(1, _movIdxPagina - 2); p <= Math.min(totalPags, _movIdxPagina + 2); p++) {
+        const ativo = p === _movIdxPagina;
+        html += `<button onclick="_movIdxIrPagina(${p})"
+                         style="padding:4px 10px;border:1px solid ${ativo ? '#e63946' : '#e5e7eb'};border-radius:6px;background:${ativo ? '#e63946' : '#fff'};color:${ativo ? '#fff' : '#374151'};font-size:.78rem;cursor:pointer;font-weight:${ativo ? '600' : '400'};">${p}</button>`;
+    }
+    if (_movIdxPagina < totalPags) {
+        html += `<button onclick="_movIdxIrPagina(${_movIdxPagina + 1})"
+                         style="padding:4px 10px;border:1px solid #e5e7eb;border-radius:6px;background:#fff;font-size:.78rem;cursor:pointer;">›</button>`;
+    }
+    divPags.innerHTML = html;
+}
+
+function _movIdxIrPagina(p) {
+    _movIdxPagina = p;
+    _movIdxRenderizar();
+    document.getElementById('modal-mov-idx').scrollTop = 0;
+}
+
+async function movIdxVerDetalhe(origem, origemId) {
+    const modal = document.getElementById('modal-mov-idx-detalhe');
+    modal.style.display = 'flex';
+    document.getElementById('movd-loading').style.display = 'block';
+    document.getElementById('movd-body').style.display    = 'none';
+
+    try {
+        const res  = await fetch(`/produtos/${_movIdxId}/movimentacao-detalhe?origem=${origem}&origem_id=${origemId}`, { headers: { 'Accept': 'application/json' } });
+        const json = await res.json();
+        document.getElementById('movd-loading').style.display = 'none';
+        if (!json.sucesso || !json.dados) { alerta('error', 'Não foi possível carregar os detalhes.'); modal.style.display = 'none'; return; }
+        const d = json.dados;
+        const fv = v => v != null ? 'R$ ' + parseFloat(v).toLocaleString('pt-BR', { minimumFractionDigits:2, maximumFractionDigits:2 }) : '—';
+        const fd = v => v ? new Date(v).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }) : '—';
+        const fq = v => v != null ? parseFloat(v).toLocaleString('pt-BR', { minimumFractionDigits:0, maximumFractionDigits:3 }) : '—';
+        document.getElementById('movd-titulo').textContent      = d.titulo;
+        document.getElementById('movd-ref').textContent         = d.referencia;
+        document.getElementById('movd-pessoa-label').textContent= d.pessoa_label + ':';
+        document.getElementById('movd-pessoa').textContent      = d.pessoa;
+        document.getElementById('movd-data').textContent        = fd(d.data);
+        document.getElementById('movd-status').textContent      = d.status;
+        document.getElementById('movd-qtd').textContent         = fq(d.quantidade);
+        document.getElementById('movd-vunit').textContent       = fv(d.valor_unit);
+        document.getElementById('movd-subtotal').textContent    = fv(d.subtotal);
+        document.getElementById('movd-total').textContent       = fv(d.valor_total);
+        document.getElementById('movd-body').style.display = 'block';
+    } catch {
+        document.getElementById('movd-loading').style.display = 'none';
+        modal.style.display = 'none';
+        alerta('error', 'Erro ao carregar detalhes.');
+    }
+}
+
+// Fecha modais ao clicar no overlay
+document.addEventListener('click', e => {
+    if (e.target === document.getElementById('modal-mov-idx'))        document.getElementById('modal-mov-idx').style.display = 'none';
+    if (e.target === document.getElementById('modal-mov-idx-detalhe')) document.getElementById('modal-mov-idx-detalhe').style.display = 'none';
+});
 </script>
 @endpush

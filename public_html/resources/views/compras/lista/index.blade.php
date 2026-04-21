@@ -115,6 +115,10 @@
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                                 Ver
                             </button>
+                            <button class="btn-ac" onclick="editarItensCompra({{ $compra->id }})" title="Editar itens / vincular produtos">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                                Editar
+                            </button>
                             @if($compra->pdf_url)
                             <a href="{{ $compra->pdf_url }}" target="_blank" class="btn-ac" title="PDF">
                                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
@@ -171,8 +175,182 @@
     </div>
 </div>
 
+{{-- Modal editar itens --}}
+<div id="modal-editar-itens" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:901;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:820px;max-width:97vw;max-height:90vh;overflow-y:auto;box-shadow:0 24px 64px rgba(0,0,0,.2);">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #e5e7eb;position:sticky;top:0;background:#fff;z-index:1;">
+            <div>
+                <h3 id="edit-itens-titulo" style="font-size:1rem;font-weight:600;">Editar Itens da Compra</h3>
+                <p style="font-size:.75rem;color:#9ca3af;margin-top:2px;">Corrija o vínculo dos produtos e os preços de custo</p>
+            </div>
+            <button onclick="fecharEditarItens()" style="padding:4px;border-radius:6px;color:#9ca3af;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <div id="edit-itens-corpo" style="padding:20px 22px;"></div>
+        <div style="padding:14px 22px;border-top:1px solid #e5e7eb;display:flex;justify-content:flex-end;gap:8px;position:sticky;bottom:0;background:#fff;">
+            <button onclick="fecharEditarItens()" class="btn btn--secondary btn--sm">Cancelar</button>
+            <button onclick="salvarEdicaoItens()" id="btn-salvar-itens" class="btn btn--primary btn--sm">Salvar alterações</button>
+        </div>
+    </div>
+</div>
+
 @pushOnce('scripts')
 <script>
+let _editCompraId = null;
+let _editItensData = [];
+
+async function editarItensCompra(id) {
+    _editCompraId = id;
+    _editItensData = [];
+    document.getElementById('modal-editar-itens').style.display = 'flex';
+    document.getElementById('edit-itens-corpo').innerHTML = '<div style="text-align:center;padding:40px;color:#9ca3af;">Carregando...</div>';
+
+    const { ok, data } = await ajax(`/compras/${id}/editar-itens`, { method: 'GET' });
+    if (!ok) {
+        document.getElementById('edit-itens-corpo').innerHTML = '<div style="color:#ef4444;padding:20px;">Erro ao carregar.</div>';
+        return;
+    }
+
+    const d = data.dados ?? {};
+    document.getElementById('edit-itens-titulo').textContent = `Editar Itens — NF ${d.numero_nf ?? '?'} (${d.fornecedor ?? ''})`;
+    _editItensData = d.itens ?? [];
+
+    renderEditItens();
+}
+
+function renderEditItens() {
+    if (!_editItensData.length) {
+        document.getElementById('edit-itens-corpo').innerHTML = '<p style="color:#9ca3af;text-align:center;padding:24px;">Nenhum item encontrado.</p>';
+        return;
+    }
+
+    const rows = _editItensData.map((it, idx) => `
+        <tr>
+            <td style="font-size:.82rem;">
+                <div style="font-weight:500;">${it.descricao_xml}</div>
+                ${it.codigo_xml ? `<div style="font-size:.68rem;color:#9ca3af;font-family:'DM Mono',monospace;">${it.codigo_xml}</div>` : ''}
+            </td>
+            <td style="text-align:center;font-size:.82rem;">${parseFloat(it.quantidade)} ${it.fator_conversao > 1 ? `<div style="font-size:.68rem;color:#9ca3af;">×${it.fator_conversao} = ${parseFloat(it.quantidade)*parseFloat(it.fator_conversao)} un</div>` : ''}</td>
+            <td>
+                <div style="display:flex;gap:6px;align-items:center;">
+                    <input type="text" id="produto-busca-${idx}"
+                        value="${it.produto_nome ?? ''}"
+                        placeholder="Buscar produto..."
+                        autocomplete="off"
+                        oninput="buscarProdutoEdit(${idx}, this.value)"
+                        style="height:30px;font-size:.78rem;padding:0 8px;border:1px solid #e5e7eb;border-radius:6px;width:100%;min-width:200px;">
+                    <input type="hidden" id="produto-id-${idx}" value="${it.produto_id ?? ''}">
+                    <div id="produto-sugestoes-${idx}" style="position:absolute;z-index:999;background:#fff;border:1px solid #e5e7eb;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);display:none;min-width:280px;max-height:200px;overflow-y:auto;"></div>
+                </div>
+            </td>
+            <td>
+                <input type="number" id="custo-${idx}" value="${parseFloat(it.preco_custo_editado ?? it.preco_unitario).toFixed(4)}"
+                    step="0.0001" min="0"
+                    style="height:30px;font-size:.78rem;padding:0 8px;border:1px solid #e5e7eb;border-radius:6px;width:90px;text-align:right;">
+            </td>
+        </tr>`).join('');
+
+    document.getElementById('edit-itens-corpo').innerHTML = `
+        <div style="background:#fef3c7;border:1px solid #fcd34d;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:.78rem;color:#92400e;">
+            ⚠️ Alterar o produto de um item <strong>reverte o estoque do produto anterior</strong> e <strong>incrementa o novo produto</strong>. Use com cuidado.
+        </div>
+        <div style="overflow-x:auto;">
+        <table class="erp-table">
+            <thead>
+                <tr>
+                    <th>Item da NF</th>
+                    <th style="text-align:center;width:90px;">Qtd</th>
+                    <th>Produto vinculado</th>
+                    <th style="width:100px;">Custo unit.</th>
+                </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+        </table></div>`;
+}
+
+let _buscaTimers = {};
+async function buscarProdutoEdit(idx, q) {
+    clearTimeout(_buscaTimers[idx]);
+    const sugestoesEl = document.getElementById(`produto-sugestoes-${idx}`);
+
+    if (q.length < 2) { sugestoesEl.style.display = 'none'; return; }
+
+    _buscaTimers[idx] = setTimeout(async () => {
+        const res = await fetch(`/compras/buscar-produto?q=${encodeURIComponent(q)}`);
+        const json = await res.json();
+        const results = json.results ?? [];
+
+        if (!results.length) { sugestoesEl.style.display = 'none'; return; }
+
+        sugestoesEl.innerHTML = results.map(p => `
+            <div onclick="selecionarProdutoEdit(${idx}, ${p.id}, '${p.text.replace(/'/g, "\\'")}')"
+                style="padding:8px 12px;cursor:pointer;font-size:.8rem;border-bottom:1px solid #f1f5f9;"
+                onmouseover="this.style.background='#f9fafb'" onmouseout="this.style.background=''">
+                <div style="font-weight:500;">${p.text}</div>
+                ${p.codigo_fabricante ? `<div style="font-size:.68rem;color:#9ca3af;">${p.codigo_fabricante}</div>` : ''}
+            </div>`).join('');
+
+        sugestoesEl.style.display = 'block';
+
+        // Posiciona abaixo do input
+        const inputEl = document.getElementById(`produto-busca-${idx}`);
+        const rect = inputEl.getBoundingClientRect();
+        sugestoesEl.style.top = (rect.bottom + window.scrollY + 2) + 'px';
+        sugestoesEl.style.left = rect.left + 'px';
+        sugestoesEl.style.position = 'fixed';
+        sugestoesEl.style.top = '';
+        sugestoesEl.style.left = '';
+    }, 300);
+}
+
+function selecionarProdutoEdit(idx, produtoId, produtoNome) {
+    document.getElementById(`produto-id-${idx}`).value = produtoId;
+    document.getElementById(`produto-busca-${idx}`).value = produtoNome;
+    document.getElementById(`produto-sugestoes-${idx}`).style.display = 'none';
+}
+
+// Fecha sugestões ao clicar fora
+document.addEventListener('click', e => {
+    if (!e.target.closest('[id^="produto-busca-"]') && !e.target.closest('[id^="produto-sugestoes-"]')) {
+        document.querySelectorAll('[id^="produto-sugestoes-"]').forEach(el => el.style.display = 'none');
+    }
+});
+
+async function salvarEdicaoItens() {
+    const btn = document.getElementById('btn-salvar-itens');
+    btn.disabled = true;
+    btn.textContent = 'Salvando...';
+
+    const itens = _editItensData.map((it, idx) => ({
+        id:                   it.id,
+        produto_id:           document.getElementById(`produto-id-${idx}`).value || null,
+        preco_custo_editado:  parseFloat(document.getElementById(`custo-${idx}`).value) || 0,
+    }));
+
+    const { ok, data } = await ajax(`/compras/${_editCompraId}/editar-itens`, {
+        method: 'PATCH',
+        body: JSON.stringify({ itens }),
+    });
+
+    btn.disabled = false;
+    btn.textContent = 'Salvar alterações';
+
+    if (ok) {
+        fecharEditarItens();
+        window.toast?.('Itens atualizados com sucesso!', 'success');
+        setTimeout(() => location.reload(), 800);
+    } else {
+        window.toast?.(data?.mensagem ?? 'Erro ao salvar.', 'error');
+    }
+}
+
+function fecharEditarItens() {
+    document.getElementById('modal-editar-itens').style.display = 'none';
+    _editCompraId = null;
+    _editItensData = [];
+}
+
 async function verCompra(id) {
     document.getElementById('modal-compra-det').style.display = 'flex';
     document.getElementById('compra-det-conteudo').innerHTML = '<div style="text-align:center;padding:40px;color:#9ca3af;">Carregando...</div>';

@@ -415,9 +415,10 @@ function abrirMenuUsuario(event, id, nome) {
     let left = rect.right - menuW;
     if (left < 8) left = 8;
     if (top + 130 > window.innerHeight - 8) top = rect.top - 130 - 6;
-    menu.style.top     = top + 'px';
-    menu.style.left    = left + 'px';
-    menu.style.display = 'block';
+    menu.style.top           = top + 'px';
+    menu.style.left          = left + 'px';
+    menu.style.display       = 'flex';
+    menu.style.flexDirection = 'column';
 }
 
 function fecharMenuUsr() { document.getElementById('menu-usr-global').style.display = 'none'; }

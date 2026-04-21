@@ -424,9 +424,10 @@ function abrirMenuAg(event, id, status, cliente, wppCliente, wppTecnico) {
     let left = rect.right - menuW;
     if (left < 8) left = 8;
     if (top + 220 > window.innerHeight - 8) top = rect.top - 220 - 6;
-    menu.style.top     = top + 'px';
-    menu.style.left    = left + 'px';
-    menu.style.display = 'block';
+    menu.style.top           = top + 'px';
+    menu.style.left          = left + 'px';
+    menu.style.display       = 'flex';
+    menu.style.flexDirection = 'column';
 }
 
 function fecharMenuAg() { document.getElementById('menu-ag-global').style.display = 'none'; }

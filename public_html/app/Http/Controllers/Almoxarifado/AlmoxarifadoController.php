@@ -102,7 +102,11 @@ class AlmoxarifadoController extends Controller
     {
         $this->autorizarEmpresa($requisicao->empresa_id);
 
-        $requisicao->load(['os.cliente', 'os.veiculo', 'tecnico', 'itens.produto', 'os.empresa']);
+        $empresaId = $requisicao->empresa_id;
+        $requisicao->load([
+            'os.cliente', 'os.veiculo', 'tecnico', 'os.empresa',
+            'itens.produto.estoques' => fn($q) => $q->where('empresa_id', $empresaId),
+        ]);
 
         return view('almoxarifado.romaneio', compact('requisicao'));
     }

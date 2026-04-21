@@ -81,7 +81,7 @@ class PdvController extends Controller
                 'desconto_percentual'  => $request->desconto_tipo === 'percentual' ? (float)$request->desconto : 0,
                 'taxa_operadora'       => $taxaTotal,
                 'valor_total'          => $total,
-                'status'               => 'aberto', // vai para frente de caixa
+                'status'               => 'finalizado',
                 'numero_pedido_compra' => $request->numero_pedido_compra,
                 'observacoes'          => $request->observacoes,
                 'token_romaneio'       => Str::random(32),
@@ -154,7 +154,7 @@ class PdvController extends Controller
             // Gera cashback para o cliente
             if ($request->cliente_id) {
                 $cashbackGerado = $this->calcularCashback($empresaId, $request->produtos ?? [], $total);
-                if ($cashbackGerado > 0) {
+                if ($cashbackGerado > 0 || $cashbackUtilizado > 0) {
                     $this->gravarCashback($pdv, $cashbackGerado, $cashbackUtilizado);
                 }
             }
@@ -192,7 +192,7 @@ class PdvController extends Controller
     public function romaneio(string $token)
     {
         $pdv = Pdv::where('token_romaneio', $token)
-            ->with(['cliente', 'empresa', 'produtos.produto', 'avulsos', 'usuario'])
+            ->with(['cliente', 'empresa', 'produtos.produto', 'avulsos', 'pagamentos', 'usuario'])
             ->firstOrFail();
 
         return view('pdv.romaneio', compact('pdv'));
@@ -231,6 +231,7 @@ class PdvController extends Controller
                 'codigo_interno'   => $p->codigo_interno,
                 'marca'            => $p->marca?->nome,
                 'preco_venda'      => $p->preco_venda,
+                'preco_custo'      => $p->preco_custo,
                 'estoque'          => $p->estoques->sum('quantidade'),
                 'text'             => $p->titulo . ($p->codigo_fabricante ? " ({$p->codigo_fabricante})" : ''),
             ]);
@@ -261,6 +262,7 @@ class PdvController extends Controller
             'titulo'           => $produto->titulo,
             'codigo_fabricante'=> $produto->codigo_fabricante,
             'preco_venda'      => $produto->preco_venda,
+            'preco_custo'      => $produto->preco_custo,
             'estoque'          => $produto->estoques->sum('quantidade'),
         ]);
     }
@@ -269,11 +271,9 @@ class PdvController extends Controller
     {
         $request->validate(['cliente_id' => ['required', 'exists:cliente,id']]);
 
-        $saldo = CashbackMovimentacao::where('cliente_id', $request->cliente_id)
-            ->orderBy('id', 'desc')
-            ->value('saldo_apos') ?? 0;
+        $saldo = (float) (Cliente::find($request->cliente_id)?->saldo_cashback ?? 0);
 
-        return $this->jsonSucesso('Saldo cashback carregado.', ['saldo' => (float) $saldo]);
+        return $this->jsonSucesso('Saldo cashback carregado.', ['saldo' => $saldo]);
     }
 
     public function taxasOperadora(Request $request)
@@ -322,48 +322,77 @@ class PdvController extends Controller
 
     private function calcularCashback(int $empresaId, array $produtos, float $totalVenda): float
     {
-        // Usa configuração da empresa (simplificado — percentual geral)
-        $config = \App\Models\CashbackConfig::where('empresa_id', $empresaId)
-            ->where('tipo', 'geral')
-            ->where('ativo', true)
-            ->first();
+        // Sem produtos cadastrados: aplica regra geral sobre o total (itens avulsos)
+        if (empty($produtos)) {
+            $geral = \App\Models\CashbackConfig::withoutTenantScope()
+                ->where('empresa_id', $empresaId)
+                ->where('tipo', 'geral')
+                ->where('ativo', true)
+                ->first();
+            return $geral ? round($totalVenda * ($geral->percentual / 100), 2) : 0;
+        }
 
-        if (!$config) return 0;
-        return round($totalVenda * ($config->percentual / 100), 2);
+        // Carrega os produtos em batch para evitar N+1
+        $ids     = collect($produtos)->pluck('produto_id')->filter()->unique()->values()->all();
+        $modelos = \App\Models\Produto::withoutGlobalScope(\App\Models\Scopes\TenantScope::class)
+            ->with('categorias')
+            ->whereIn('id', $ids)
+            ->get()
+            ->keyBy('id');
+
+        $totalCashback = 0;
+        foreach ($produtos as $item) {
+            $produtoId = $item['produto_id'] ?? null;
+            if (!$produtoId) continue;
+
+            $produto = $modelos->get($produtoId);
+            if (!$produto) continue;
+
+            // Prioridade: produto → categoria → geral (via CashbackConfig::resolverPercentual)
+            $percentual = \App\Models\CashbackConfig::resolverPercentual($empresaId, $produto);
+            if ($percentual <= 0) continue;
+
+            $qtd   = (float) ($item['quantidade'] ?? 1);
+            $preco = (float) str_replace(',', '.', $item['preco_unitario'] ?? 0);
+            $desc  = (float) str_replace(',', '.', $item['desconto'] ?? 0);
+            $base  = max(0, ($qtd * $preco) - $desc);
+
+            $totalCashback += $base * ($percentual / 100);
+        }
+
+        return round($totalCashback, 2);
     }
 
     private function gravarCashback(Pdv $pdv, float $gerado, float $utilizado): void
     {
         if (!$pdv->cliente_id) return;
         try {
-            $saldoAtual = CashbackMovimentacao::where('cliente_id', $pdv->cliente_id)
-                ->orderBy('id', 'desc')->value('saldo_apos') ?? 0;
-
+            // Debita primeiro (cashback usado como forma de pagamento)
             if ($utilizado > 0) {
-                CashbackMovimentacao::create([
-                    'empresa_id' => $pdv->empresa_id,
-                    'cliente_id' => $pdv->cliente_id,
-                    'origem'     => 'pdv',
-                    'origem_id'  => $pdv->id,
-                    'tipo'       => 'debito',
-                    'valor'      => $utilizado,
-                    'saldo_apos' => max(0, $saldoAtual - $utilizado),
-                ]);
-                $saldoAtual = max(0, $saldoAtual - $utilizado);
+                CashbackMovimentacao::debitar(
+                    $pdv->empresa_id,
+                    $pdv->cliente_id,
+                    'pdv',
+                    $pdv->id,
+                    $utilizado
+                );
             }
 
+            // Credita o cashback gerado pela venda
             if ($gerado > 0) {
-                CashbackMovimentacao::create([
-                    'empresa_id' => $pdv->empresa_id,
-                    'cliente_id' => $pdv->cliente_id,
-                    'origem'     => 'pdv',
-                    'origem_id'  => $pdv->id,
-                    'tipo'       => 'credito',
-                    'valor'      => $gerado,
-                    'saldo_apos' => $saldoAtual + $gerado,
-                ]);
+                CashbackMovimentacao::creditar(
+                    $pdv->empresa_id,
+                    $pdv->cliente_id,
+                    'pdv',
+                    $pdv->id,
+                    $gerado
+                );
             }
-        } catch (\Exception $e) {}
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error(
+                "Erro ao gravar cashback PDV #{$pdv->numero}: " . $e->getMessage()
+            );
+        }
     }
 
     private function gerarContaFiado(Pdv $pdv, float $valor, string $vencimento): void

@@ -4,7 +4,11 @@ namespace App\Http\Controllers\Configuracoes;
 
 use App\Http\Controllers\Controller;
 use App\Models\Empresa;
+use App\Models\Notificacao;
+use App\Models\Usuario;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 
@@ -125,7 +129,103 @@ class EmpresaController extends Controller
             'config_emailnfe_msgrodape'     => $empresa->config_emailnfe_msgrodape,
             'config_emailnfse_msgrodape'    => $empresa->config_emailnfse_msgrodape,
             'config_emailboleto_msgrodape'  => $empresa->config_emailboleto_msgrodape,
+            // Certificado digital
+            'certificado_digital_tipo'      => $empresa->certificado_digital_tipo,
+            'certificado_digital_nome'      => $empresa->certificado_digital_nome,
+            'certificado_digital_validade'  => $empresa->certificado_digital_validade?->format('d/m/Y'),
+            'certificado_digital_validade_raw' => $empresa->certificado_digital_validade?->format('Y-m-d'),
+            'certificado_digital_tem'       => (bool) $empresa->certificado_digital_path,
         ]);
+    }
+
+    public function uploadCertificado(Request $request, Empresa $empresa)
+    {
+        $request->validate([
+            'certificado_tipo'    => ['required', 'in:A1,A3'],
+            'certificado_arquivo' => ['nullable', 'file', 'max:5120'],
+            'certificado_senha'   => ['required', 'string', 'max:200'],
+        ]);
+
+        $tipo  = $request->certificado_tipo;
+        $senha = $request->certificado_senha;
+
+        $validade = null;
+        $nome     = null;
+        $path     = $empresa->certificado_digital_path;
+
+        if ($tipo === 'A1') {
+            if (!$request->hasFile('certificado_arquivo')) {
+                return $this->jsonErro('Selecione o arquivo do certificado (.pfx ou .p12) para o modelo A1.');
+            }
+
+            $arquivo = $request->file('certificado_arquivo');
+            $ext     = strtolower($arquivo->getClientOriginalExtension());
+
+            if (!in_array($ext, ['pfx', 'p12'])) {
+                return $this->jsonErro('O arquivo deve ser um certificado digital nos formatos .pfx ou .p12');
+            }
+
+            $conteudo = file_get_contents($arquivo->getRealPath());
+            $certs    = [];
+
+            if (!openssl_pkcs12_read($conteudo, $certs, $senha)) {
+                return $this->jsonErro('Senha incorreta ou arquivo de certificado inválido.');
+            }
+
+            $certInfo = openssl_x509_parse($certs['cert']);
+
+            if ($certInfo) {
+                $validade = date('Y-m-d', $certInfo['validTo_time_t']);
+                $nome     = $certInfo['subject']['CN']
+                    ?? $certInfo['subject']['O']
+                    ?? null;
+            }
+
+            // Remove arquivo antigo
+            if ($empresa->certificado_digital_path) {
+                Storage::disk('local')->delete($empresa->certificado_digital_path);
+            }
+
+            // Armazena fora do diretório público (sem acesso via URL)
+            $path = $arquivo->storeAs(
+                "empresas/{$empresa->id}/certificado",
+                'certificado.' . $ext,
+                'local'
+            );
+        }
+
+        $empresa->update([
+            'certificado_digital_tipo'          => $tipo,
+            'certificado_digital_path'          => $path,
+            'certificado_digital_senha'         => Crypt::encryptString($senha),
+            'certificado_digital_nome'          => $nome,
+            'certificado_digital_validade'      => $validade,
+            'certificado_digital_notificado_30' => false,
+        ]);
+
+        return $this->jsonSucesso('Certificado digital importado com sucesso!', [
+            'tipo'     => $tipo,
+            'nome'     => $nome,
+            'validade' => $validade ? Carbon::parse($validade)->format('d/m/Y') : null,
+        ]);
+    }
+
+    public function removerCertificado(Empresa $empresa)
+    {
+        if ($empresa->certificado_digital_path) {
+            Storage::disk('local')->delete($empresa->certificado_digital_path);
+        }
+
+        $empresa->update([
+            'certificado_digital_tipo'          => null,
+            'certificado_digital_path'          => null,
+            'certificado_digital_senha'         => null,
+            'certificado_digital_nome'          => null,
+            'certificado_digital_validade'      => null,
+            'certificado_digital_notificado_30' => false,
+        ]);
+
+        return $this->jsonSucesso('Certificado digital removido com sucesso!');
     }
 
     public function consultarCnpj(Request $request)

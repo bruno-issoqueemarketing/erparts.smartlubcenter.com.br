@@ -255,35 +255,38 @@
 
                 {{-- ── ABA: CASHBACK ── --}}
                 <div id="cli-aba-cashback" class="cli-aba-conteudo" style="display:none;">
-                    <div style="text-align:center;padding:40px;color:#9ca3af;">
-                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" stroke-width="1.5" style="margin:0 auto 12px;display:block;">
-                            <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>
-                        </svg>
-                        <p style="font-size:.9rem;margin-bottom:4px;">Histórico de Cashback</p>
-                        <p style="font-size:.8rem;">Disponível após salvar e reabrir o cadastro do cliente.</p>
+                    <div id="cli-cb-totais" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;"></div>
+                    <div id="cli-cb-conteudo">
+                        <div style="text-align:center;padding:40px;color:#9ca3af;font-size:.85rem;">Carregando...</div>
                     </div>
+                    <div id="cli-cb-paginacao" style="display:flex;gap:6px;justify-content:center;margin-top:12px;flex-wrap:wrap;"></div>
                 </div>
 
                 {{-- ── ABA: NEGOCIAÇÕES ── --}}
                 <div id="cli-aba-negociacoes" class="cli-aba-conteudo" style="display:none;">
-                    <div style="text-align:center;padding:40px;color:#9ca3af;">
-                        <p style="font-size:.9rem;">Histórico de negociações disponível após salvar o cliente.</p>
+                    <div id="cli-neg-conteudo">
+                        <div style="text-align:center;padding:40px;color:#9ca3af;font-size:.85rem;">Carregando...</div>
                     </div>
+                    <div id="cli-neg-paginacao" style="display:flex;gap:6px;justify-content:center;margin-top:12px;flex-wrap:wrap;"></div>
                 </div>
 
                 {{-- ── ABA: EXTRATO FINANCEIRO ── --}}
                 <div id="cli-aba-financeiro" class="cli-aba-conteudo" style="display:none;">
-                    <div style="text-align:center;padding:40px;color:#9ca3af;">
-                        <p style="font-size:.9rem;">Extrato financeiro disponível após salvar o cliente.</p>
+                    {{-- Totalizadores --}}
+                    <div id="cli-fin-totais" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;"></div>
+                    {{-- Lista --}}
+                    <div id="cli-fin-conteudo">
+                        <div style="text-align:center;padding:40px;color:#9ca3af;font-size:.85rem;">Carregando...</div>
                     </div>
+                    <div id="cli-fin-paginacao" style="display:flex;gap:6px;justify-content:center;margin-top:12px;flex-wrap:wrap;"></div>
                 </div>
 
                 {{-- ── ABA: AGENDAMENTOS ── --}}
                 <div id="cli-aba-agendamentos" class="cli-aba-conteudo" style="display:none;">
-                    <div style="text-align:center;padding:40px;color:#9ca3af;">
-                        <p style="font-size:.9rem;margin-bottom:16px;">Nenhum agendamento para este cliente.</p>
-                        <a href="{{ route('agendamentos.index') }}" class="btn btn--secondary btn--sm">Novo Agendamento</a>
+                    <div id="cli-agendamentos-conteudo">
+                        <div style="text-align:center;padding:40px;color:#9ca3af;font-size:.85rem;">Carregando...</div>
                     </div>
+                    <div id="cli-agendamentos-paginacao" style="display:flex;gap:6px;justify-content:center;margin-top:12px;flex-wrap:wrap;"></div>
                 </div>
 
                 {{-- ── ABA: OBSERVAÇÕES ── --}}

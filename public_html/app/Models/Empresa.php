@@ -25,19 +25,29 @@ class Empresa extends Model
         'envio_email_emissao_nfse', 'envio_email_emissao_boleto',
         'envio_whatsapp_orcamento', 'envio_whatsapp_veiculo_pronto',
         'envio_whatsapp_nfe', 'repasse_taxa_pdv', 'repasse_taxa_os',
+        'certificado_digital_tipo', 'certificado_digital_path',
+        'certificado_digital_senha', 'certificado_digital_nome',
+        'certificado_digital_validade', 'certificado_digital_notificado_30',
+        'radar_ultimo_nsu',
+    ];
+
+    protected $hidden = [
+        'certificado_digital_senha',
     ];
 
     protected $casts = [
-        'empresa_padrao'               => 'boolean',
-        'envio_email_abertura_os'      => 'boolean',
-        'envio_email_emissao_nfe'      => 'boolean',
-        'envio_email_emissao_nfse'     => 'boolean',
-        'envio_email_emissao_boleto'   => 'boolean',
-        'envio_whatsapp_orcamento'     => 'boolean',
-        'envio_whatsapp_veiculo_pronto'=> 'boolean',
-        'envio_whatsapp_nfe'           => 'boolean',
-        'repasse_taxa_pdv'             => 'boolean',
-        'repasse_taxa_os'              => 'boolean',
+        'empresa_padrao'                    => 'boolean',
+        'envio_email_abertura_os'           => 'boolean',
+        'envio_email_emissao_nfe'           => 'boolean',
+        'envio_email_emissao_nfse'          => 'boolean',
+        'envio_email_emissao_boleto'        => 'boolean',
+        'envio_whatsapp_orcamento'          => 'boolean',
+        'envio_whatsapp_veiculo_pronto'     => 'boolean',
+        'envio_whatsapp_nfe'                => 'boolean',
+        'repasse_taxa_pdv'                  => 'boolean',
+        'repasse_taxa_os'                   => 'boolean',
+        'certificado_digital_validade'      => 'date',
+        'certificado_digital_notificado_30' => 'boolean',
     ];
 
     // -------------------------------------------------------------------------

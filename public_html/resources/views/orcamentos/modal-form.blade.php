@@ -85,7 +85,7 @@
                 <div id="orc-aba-produtos" class="orc-aba-conteudo" style="display:none;">
 
                     {{-- Busca de produto --}}
-                    <div style="display:flex;gap:8px;margin-bottom:14px;">
+                    <div style="display:flex;gap:8px;margin-bottom:8px;">
                         <input type="text" id="busca-produto-orc" class="form-control"
                                placeholder="Buscar produto por nome, código..."
                                oninput="buscarProdutoOrc(this.value)"
@@ -95,8 +95,50 @@
                         </button>
                     </div>
 
+                    {{-- Filtros de aplicação do veículo --}}
+                    <div style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px;margin-bottom:10px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                            <span style="font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:#9ca3af;">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><rect x="1" y="3" width="15" height="13" rx="2"/><path d="M16 8h5l2 5v3h-2M3 16v2M16 16v2M5 11h6M1 11h1"/></svg>
+                                Filtrar por Aplicação do Veículo
+                            </span>
+                            <button type="button" onclick="limparFiltrosAplicacaoOrc()"
+                                    style="font-size:.72rem;color:#9ca3af;background:none;border:none;cursor:pointer;padding:2px 6px;border-radius:4px;"
+                                    onmouseover="this.style.color='#e63946'" onmouseout="this.style.color='#9ca3af'">
+                                Limpar filtros
+                            </button>
+                        </div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <div style="flex:1.5;min-width:120px;">
+                                <label style="font-size:.72rem;color:#6b7280;display:block;margin-bottom:3px;">Marca</label>
+                                <input type="text" id="orc-app-marca" class="form-control"
+                                       placeholder="Ex: Toyota" style="height:32px;font-size:.8rem;">
+                            </div>
+                            <div style="flex:1.5;min-width:120px;">
+                                <label style="font-size:.72rem;color:#6b7280;display:block;margin-bottom:3px;">Modelo</label>
+                                <input type="text" id="orc-app-modelo" class="form-control"
+                                       placeholder="Ex: Corolla" style="height:32px;font-size:.8rem;">
+                            </div>
+                            <div style="flex:1;min-width:90px;">
+                                <label style="font-size:.72rem;color:#6b7280;display:block;margin-bottom:3px;">Motor</label>
+                                <input type="text" id="orc-app-motor" class="form-control"
+                                       placeholder="Ex: 2.0" style="height:32px;font-size:.8rem;">
+                            </div>
+                            <div style="width:80px;">
+                                <label style="font-size:.72rem;color:#6b7280;display:block;margin-bottom:3px;">Ano início</label>
+                                <input type="number" id="orc-app-ano-ini" class="form-control"
+                                       placeholder="2018" min="1900" max="2099" style="height:32px;font-size:.8rem;">
+                            </div>
+                            <div style="width:80px;">
+                                <label style="font-size:.72rem;color:#6b7280;display:block;margin-bottom:3px;">Ano fim</label>
+                                <input type="number" id="orc-app-ano-fim" class="form-control"
+                                       placeholder="2024" min="1900" max="2099" style="height:32px;font-size:.8rem;">
+                            </div>
+                        </div>
+                    </div>
+
                     {{-- Resultados da busca --}}
-                    <div id="resultados-prod-orc" style="display:none;background:#fff;border:1px solid #e5e7eb;border-radius:10px;max-height:200px;overflow-y:auto;margin-bottom:14px;box-shadow:0 4px 12px rgba(0,0,0,.08);">
+                    <div id="resultados-prod-orc" style="display:none;background:#fff;border:1px solid #e5e7eb;border-radius:10px;max-height:220px;overflow-y:auto;margin-bottom:14px;box-shadow:0 4px 12px rgba(0,0,0,.08);">
                     </div>
 
                     {{-- Tabela de produtos adicionados --}}
@@ -241,11 +283,12 @@
 
 @pushOnce('scripts')
 <script>
-let _orcamentoId    = null;
-let _produtosOrc    = [];
-let _servicosOrc    = [];
-let _buscaProdTimer = null;
-let _buscaSvcTimer  = null;
+let _orcamentoId       = null;
+let _produtosOrc       = [];
+let _servicosOrc       = [];
+let _buscaProdTimer    = null;
+let _buscaSvcTimer     = null;
+let _resultadosBuscaOrc = [];
 
 // ── Abas ──────────────────────────────────────────────────────
 function abrirAbaOrc(abaId) {
@@ -274,6 +317,8 @@ function limparFormOrcamento() {
         $('#orc-cliente').val(null).trigger('change');
     }
     document.getElementById('orc-veiculo').innerHTML = '<option value="">Selecionar veículo...</option>';
+    // Limpa filtros de aplicação
+    limparFiltrosAplicacaoOrc?.();
 }
 
 // ── Preenche form ao editar ───────────────────────────────────
@@ -336,7 +381,21 @@ async function carregarVeiculosOrc(clienteId) {
     } catch(e) {}
 }
 
-// ── Busca de produtos ─────────────────────────────────────────
+// ── Busca de produtos (com filtros de aplicação) ──────────────
+function _escHtml(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function _getAplicacaoOrcParams() {
+    return {
+        marca:  document.getElementById('orc-app-marca')?.value.trim()   || '',
+        modelo: document.getElementById('orc-app-modelo')?.value.trim()  || '',
+        motor:  document.getElementById('orc-app-motor')?.value.trim()   || '',
+        anoIni: document.getElementById('orc-app-ano-ini')?.value.trim() || '',
+        anoFim: document.getElementById('orc-app-ano-fim')?.value.trim() || '',
+    };
+}
+
 function buscarProdutoOrc(termo) {
     clearTimeout(_buscaProdTimer);
     if (!termo || termo.length < 2) {
@@ -344,20 +403,65 @@ function buscarProdutoOrc(termo) {
         return;
     }
     _buscaProdTimer = setTimeout(async () => {
-        const res  = await fetch(`/produtos/buscar?q=${encodeURIComponent(termo)}`, { headers: { 'Accept': 'application/json' } });
+        const { marca, modelo, motor, anoIni, anoFim } = _getAplicacaoOrcParams();
+        const params = new URLSearchParams({ q: termo });
+        if (marca)  params.append('veiculo_marca',  marca);
+        if (modelo) params.append('veiculo_modelo', modelo);
+        if (motor)  params.append('veiculo_motor',  motor);
+        if (anoIni) params.append('ano_inicial',    anoIni);
+        if (anoFim) params.append('ano_final',      anoFim);
+
+        const res  = await fetch(`/produtos/buscar?${params}`, { headers: { 'Accept': 'application/json' } });
         const json = await res.json();
         const lista = json.results ?? [];
         const div   = document.getElementById('resultados-prod-orc');
-        if (!lista.length) { div.style.display = 'none'; return; }
-        div.innerHTML = lista.map(p => `
-            <div onclick="adicionarProdutoOrc(${p.id},'${p.text.replace(/'/g,"\\'")}',${p.preco_venda ?? 0})"
-                 style="padding:10px 14px;cursor:pointer;border-bottom:1px solid #f1f5f9;font-size:.83rem;display:flex;justify-content:space-between;"
+
+        if (!lista.length) {
+            div.innerHTML = `<div style="padding:14px 16px;font-size:.82rem;color:#9ca3af;text-align:center;">Nenhum produto encontrado</div>`;
+            div.style.display = 'block';
+            return;
+        }
+
+        _resultadosBuscaOrc = lista;
+        div.innerHTML = lista.map((p, i) => {
+            const nomeSeg    = _escHtml(p.text);
+            const codFabSeg  = _escHtml(p.codigo_fab);
+            const marcaSeg   = _escHtml(p.marca);
+            const preco      = parseFloat(p.preco_venda ?? 0).toFixed(2).replace('.',',');
+            const estoqueTag = p.estoque > 0
+                ? `<span style="font-size:.7rem;color:#16a34a;background:rgba(22,163,74,.08);padding:1px 6px;border-radius:10px;">${parseFloat(p.estoque).toLocaleString('pt-BR',{maximumFractionDigits:2})} em estoque</span>`
+                : `<span style="font-size:.7rem;color:#dc2626;background:rgba(220,38,38,.08);padding:1px 6px;border-radius:10px;">Sem estoque</span>`;
+            const marcaTag   = marcaSeg ? `<span style="font-size:.7rem;color:#9ca3af;">${marcaSeg}</span>` : '';
+            return `
+            <div onclick="_selecionarResultadoOrc(${i})"
+                 style="padding:9px 14px;cursor:pointer;border-bottom:1px solid #f1f5f9;font-size:.83rem;"
                  onmouseover="this.style.background='#f9fafb'" onmouseout="this.style.background=''">
-                <span style="font-weight:500;">${p.text}</span>
-                <span style="color:#e63946;font-weight:600;">R$ ${parseFloat(p.preco_venda ?? 0).toFixed(2).replace('.',',')}</span>
-            </div>`).join('');
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                    <div>
+                        <span style="font-weight:500;">${nomeSeg}</span>
+                        ${codFabSeg ? `<span style="font-size:.7rem;color:#9ca3af;margin-left:6px;">${codFabSeg}</span>` : ''}
+                    </div>
+                    <span style="color:#e63946;font-weight:600;white-space:nowrap;margin-left:8px;">R$ ${preco}</span>
+                </div>
+                <div style="display:flex;gap:6px;margin-top:3px;flex-wrap:wrap;">${marcaTag} ${estoqueTag}</div>
+            </div>`;
+        }).join('');
         div.style.display = 'block';
     }, 300);
+}
+
+function _selecionarResultadoOrc(i) {
+    const p = _resultadosBuscaOrc[i];
+    if (p) adicionarProdutoOrc(p.id, p.text, p.preco_venda ?? 0);
+}
+
+function limparFiltrosAplicacaoOrc() {
+    ['orc-app-marca','orc-app-modelo','orc-app-motor','orc-app-ano-ini','orc-app-ano-fim']
+        .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    const termo = document.getElementById('busca-produto-orc')?.value.trim() || '';
+    if (!termo || termo.length < 2) {
+        document.getElementById('resultados-prod-orc').style.display = 'none';
+    }
 }
 
 function adicionarProdutoOrc(id, nome, preco) {
@@ -569,7 +673,14 @@ document.getElementById('form-orcamento')?.addEventListener('submit', async func
 
 // Fecha resultado de busca ao clicar fora
 document.addEventListener('click', e => {
-    if (!e.target.closest('#resultados-prod-orc') && !e.target.closest('#busca-produto-orc'))
+    const dentroAreaProdOrc = e.target.closest('#resultados-prod-orc')
+        || e.target.closest('#busca-produto-orc')
+        || e.target.closest('#orc-app-marca')
+        || e.target.closest('#orc-app-modelo')
+        || e.target.closest('#orc-app-motor')
+        || e.target.closest('#orc-app-ano-ini')
+        || e.target.closest('#orc-app-ano-fim');
+    if (!dentroAreaProdOrc)
         document.getElementById('resultados-prod-orc').style.display = 'none';
     if (!e.target.closest('#resultados-svc-orc') && !e.target.closest('#busca-servico-orc'))
         document.getElementById('resultados-svc-orc').style.display = 'none';

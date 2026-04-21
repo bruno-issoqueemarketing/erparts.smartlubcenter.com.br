@@ -23,6 +23,10 @@
         <p class="page-subtitle">NF-e emitidas para a sua empresa</p>
     </div>
     <div style="display:flex;gap:8px;">
+        <button class="btn btn--primary btn--sm" onclick="abrirVerificarSefaz()">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 010 8.49m-8.48-.01a6 6 0 010-8.49m11.31-2.82a10 10 0 010 14.14m-14.14 0a10 10 0 010-14.14"/></svg>
+            Verificar na SEFAZ
+        </button>
         <button class="btn btn--secondary btn--sm" onclick="abrirBuscaChave()">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
             Buscar por Chave
@@ -154,6 +158,87 @@
     @endif
 </div>
 
+{{-- Modal: Verificar na SEFAZ --}}
+<div id="modal-verificar-sefaz"
+     style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:900;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px;">
+    <div style="background:#fff;border-radius:16px;width:760px;max-width:98vw;margin:auto;box-shadow:0 24px 64px rgba(0,0,0,.2);">
+
+        {{-- Header --}}
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:20px 24px;border-bottom:1px solid #e5e7eb;">
+            <div>
+                <h3 style="font-size:1.05rem;font-weight:600;margin:0;">Verificar NF-e na SEFAZ</h3>
+                <p style="font-size:.78rem;color:#9ca3af;margin:3px 0 0;">Consulta os documentos fiscais emitidos para o CNPJ da sua empresa</p>
+            </div>
+            <button onclick="fecharVerificarSefaz()" style="padding:5px;border-radius:7px;color:#9ca3af;"
+                    onmouseover="this.style.background='#f3f4f6'" onmouseout="this.style.background='none'">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+
+        <div style="padding:20px 24px;">
+
+            {{-- Opções de consulta --}}
+            <p style="font-size:.78rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:#9ca3af;margin:0 0 12px;">Tipo de Consulta</p>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:20px;" id="sefaz-opcoes">
+                @foreach([
+                    ['chave',   'Chave de Acesso', 'M21 21l-4.35-4.35M11 11m-8 0a8 8 0 1016 0 8 8 0 00-16 0'],
+                    ['nsu',     'NSU Específico',  'M9 17H5a2 2 0 00-2 2M15 17h4a2 2 0 012 2M12 3v14'],
+                    ['hoje',    'Hoje',            'M8 7V3m8 4V3M3 11h18M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z'],
+                    ['7dias',   'Últimos 7 dias',  'M8 7V3m8 4V3M3 11h18M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z'],
+                    ['3meses',  'Últimos 3 meses', 'M12 2a10 10 0 100 20 10 10 0 000-20zm0 5v5l4 2'],
+                ] as [$val, $label, $path])
+                <button type="button"
+                        class="sefaz-opcao {{ $val === 'hoje' ? 'sefaz-opcao--ativo' : '' }}"
+                        data-tipo="{{ $val }}"
+                        onclick="selecionarOpcaoSefaz('{{ $val }}')"
+                        style="display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;border:1.5px solid {{ $val === 'hoje' ? '#e63946' : '#e5e7eb' }};border-radius:10px;background:{{ $val === 'hoje' ? 'rgba(230,57,70,.04)' : '#fff' }};cursor:pointer;transition:all .15s;font-size:.78rem;font-weight:500;color:{{ $val === 'hoje' ? '#e63946' : '#374151' }};">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="{{ $path }}"/></svg>
+                    {{ $label }}
+                </button>
+                @endforeach
+            </div>
+
+            {{-- Input: Chave de Acesso --}}
+            <div id="sefaz-campo-chave" style="display:none;margin-bottom:16px;">
+                <label class="form-label required">Chave de Acesso (44 dígitos)</label>
+                <input type="text" id="sefaz-chave" class="form-control"
+                       placeholder="00000000000000000000000000000000000000000000"
+                       maxlength="44" style="font-family:'DM Mono',monospace;font-size:.82rem;"
+                       oninput="this.value=this.value.replace(/\D/g,'').slice(0,44)">
+            </div>
+
+            {{-- Input: NSU --}}
+            <div id="sefaz-campo-nsu" style="display:none;margin-bottom:16px;">
+                <label class="form-label required">NSU (Número Sequencial Único)</label>
+                <input type="text" id="sefaz-nsu" class="form-control"
+                       placeholder="000000000000000" maxlength="15"
+                       style="font-family:'DM Mono',monospace;"
+                       oninput="this.value=this.value.replace(/\D/g,'').slice(0,15)">
+                <span style="font-size:.72rem;color:#9ca3af;">Informe o NSU para consultar um documento específico</span>
+            </div>
+
+            {{-- Aviso período --}}
+            <div id="sefaz-aviso-periodo" style="background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.2);border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:.78rem;color:#92400e;">
+                ⏱️ A consulta por período pode levar alguns segundos dependendo do volume de notas.
+            </div>
+
+            {{-- Botão buscar --}}
+            <button type="button" class="btn btn--primary" id="btn-consultar-sefaz" onclick="executarConsultaSefaz()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 010 8.49m-8.48-.01a6 6 0 010-8.49m11.31-2.82a10 10 0 010 14.14m-14.14 0a10 10 0 010-14.14"/></svg>
+                Consultar SEFAZ
+            </button>
+
+            {{-- Resultados --}}
+            <div id="sefaz-resultado" style="display:none;margin-top:20px;">
+                <div style="height:1px;background:#e5e7eb;margin-bottom:16px;"></div>
+                <div id="sefaz-resultado-conteudo"></div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
 {{-- Modal: Buscar por Chave de Acesso --}}
 <div id="modal-busca-chave" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:900;align-items:center;justify-content:center;">
     <div style="background:#fff;border-radius:16px;width:560px;max-width:96vw;box-shadow:0 24px 64px rgba(0,0,0,.2);padding:28px 28px 24px;">
@@ -196,6 +281,176 @@
 <script>
 const MANIFESTO_LABELS = { ciente:'Ciente', autorizado:'Autorizado', desconhecido:'Desconhecido', nao_realizada:'Não realizada' };
 const MANIFESTO_CLASSES= { ciente:'m-ciente', autorizado:'m-autorizado', desconhecido:'m-desconhecido', nao_realizada:'m-nao_realizada' };
+
+// ── Verificar na SEFAZ ───────────────────────────────────────
+let _sefazTipoAtual = 'hoje';
+
+function abrirVerificarSefaz() {
+    _sefazTipoAtual = 'hoje';
+    selecionarOpcaoSefaz('hoje');
+    document.getElementById('sefaz-resultado').style.display = 'none';
+    document.getElementById('sefaz-chave').value = '';
+    document.getElementById('sefaz-nsu').value   = '';
+    document.getElementById('modal-verificar-sefaz').style.display = 'flex';
+}
+
+function fecharVerificarSefaz() {
+    document.getElementById('modal-verificar-sefaz').style.display = 'none';
+}
+
+function selecionarOpcaoSefaz(tipo) {
+    _sefazTipoAtual = tipo;
+
+    // Atualiza visual dos botões
+    document.querySelectorAll('.sefaz-opcao').forEach(btn => {
+        const ativo = btn.dataset.tipo === tipo;
+        btn.style.borderColor = ativo ? '#e63946' : '#e5e7eb';
+        btn.style.background  = ativo ? 'rgba(230,57,70,.04)' : '#fff';
+        btn.style.color       = ativo ? '#e63946' : '#374151';
+    });
+
+    // Mostra/oculta campos de input
+    document.getElementById('sefaz-campo-chave').style.display = tipo === 'chave'  ? 'block' : 'none';
+    document.getElementById('sefaz-campo-nsu').style.display   = tipo === 'nsu'    ? 'block' : 'none';
+    document.getElementById('sefaz-aviso-periodo').style.display = ['hoje','7dias','3meses'].includes(tipo) ? 'block' : 'none';
+}
+
+async function executarConsultaSefaz() {
+    const tipo = _sefazTipoAtual;
+    const body = { tipo };
+
+    if (tipo === 'chave') {
+        const chave = document.getElementById('sefaz-chave').value.replace(/\D/g,'');
+        if (chave.length !== 44) { alerta('error','Informe a chave de acesso com 44 dígitos.'); return; }
+        body.chave = chave;
+    } else if (tipo === 'nsu') {
+        const nsu = document.getElementById('sefaz-nsu').value.replace(/\D/g,'');
+        if (!nsu) { alerta('error','Informe o NSU.'); return; }
+        body.nsu = nsu;
+    }
+
+    const btn = document.getElementById('btn-consultar-sefaz');
+    btn.disabled = true;
+    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="animation:spin 1s linear infinite"><path d="M21 12a9 9 0 01-9 9m0 0a9 9 0 01-9-9m9 9V3"/></svg> Consultando SEFAZ...';
+
+    const resultado = document.getElementById('sefaz-resultado');
+    resultado.style.display = 'none';
+
+    try {
+        const { ok, data } = await ajax('{{ route("compras.consultar-sefaz") }}', { method: 'POST', body });
+
+        resultado.style.display = 'block';
+
+        if (!ok) {
+            document.getElementById('sefaz-resultado-conteudo').innerHTML = `
+                <div style="background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:14px 16px;font-size:.83rem;color:#991b1b;">
+                    ❌ ${data.mensagem ?? 'Erro ao consultar SEFAZ.'}
+                </div>`;
+            return;
+        }
+
+        const docs = data.dados?.documentos ?? [];
+        const total = data.dados?.total ?? 0;
+
+        if (total === 0) {
+            document.getElementById('sefaz-resultado-conteudo').innerHTML = `
+                <div style="text-align:center;padding:32px;color:#9ca3af;">
+                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" stroke-width="1.5" style="margin:0 auto 10px;display:block;">
+                        <circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 010 8.49m-8.48-.01a6 6 0 010-8.49m11.31-2.82a10 10 0 010 14.14m-14.14 0a10 10 0 010-14.14"/>
+                    </svg>
+                    <p style="font-size:.85rem;">Nenhum documento encontrado na SEFAZ para este período.</p>
+                </div>`;
+            return;
+        }
+
+        let rows = '';
+        docs.forEach(doc => {
+            const importada = doc.importada;
+            const cancelada = doc.cancelada;
+            const schema    = doc.schema === 'procNFe' ? 'XML Completo' : 'Resumo';
+
+            let statusBadge = '';
+            if (cancelada) {
+                statusBadge = '<span style="background:#fee2e2;color:#b91c1c;font-size:.68rem;font-weight:700;padding:2px 7px;border-radius:20px;">Cancelada</span>';
+            } else if (importada && doc.status === 'processada') {
+                statusBadge = '<span style="background:#dcfce7;color:#166534;font-size:.68rem;font-weight:700;padding:2px 7px;border-radius:20px;">Processada</span>';
+            } else if (importada) {
+                statusBadge = '<span style="background:#fef3c7;color:#92400e;font-size:.68rem;font-weight:700;padding:2px 7px;border-radius:20px;">Rascunho</span>';
+            } else {
+                statusBadge = '<span style="background:#f1f5f9;color:#6b7280;font-size:.68rem;font-weight:700;padding:2px 7px;border-radius:20px;">Nova</span>';
+            }
+
+            let acaoBtns = '';
+            if (!cancelada && doc.entrada_url) {
+                const label = (importada && doc.status === 'processada') ? 'Ver Entrada' : 'Dar Entrada';
+                acaoBtns = `<a href="${doc.entrada_url}" class="btn-ac" style="font-size:.72rem;">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 014-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 01-4 4H3"/></svg>
+                    ${label}
+                </a>`;
+            }
+
+            rows += `<tr>
+                <td>
+                    <div style="font-family:'DM Mono',monospace;font-size:.72rem;color:#6b7280;max-width:160px;word-break:break-all;">${doc.chave_acesso || '—'}</div>
+                    <div style="font-size:.68rem;color:#d1d5db;margin-top:2px;">NSU ${doc.nsu}</div>
+                </td>
+                <td>
+                    <div style="font-size:.82rem;font-weight:500;">${doc.emitente_nome || '—'}</div>
+                    <div style="font-size:.7rem;color:#9ca3af;font-family:'DM Mono',monospace;">${doc.emitente_cnpj || ''}</div>
+                </td>
+                <td style="font-size:.82rem;">${doc.data_emissao_fmt ?? '—'}</td>
+                <td style="font-weight:700;font-size:.83rem;">R$ ${parseFloat(doc.valor_total||0).toLocaleString('pt-BR',{minimumFractionDigits:2})}</td>
+                <td>${statusBadge}</td>
+                <td>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                        ${acaoBtns}
+                    </div>
+                </td>
+            </tr>`;
+        });
+
+        document.getElementById('sefaz-resultado-conteudo').innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+                <p style="font-size:.83rem;font-weight:600;color:#374151;">📡 ${total} documento(s) encontrado(s) na SEFAZ</p>
+            </div>
+            <div style="overflow-x:auto;border-radius:8px;border:1px solid #e5e7eb;">
+                <table class="erp-table" style="margin:0;">
+                    <thead>
+                        <tr>
+                            <th>Chave / NSU</th>
+                            <th>Emitente</th>
+                            <th>Emissão</th>
+                            <th>Valor</th>
+                            <th>Status</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+            <p style="font-size:.72rem;color:#9ca3af;margin-top:8px;">
+                Os registros novos foram adicionados ao Radar XML automaticamente.
+            </p>`;
+
+        // Recarrega a tabela principal após 2s para refletir novos registros
+        setTimeout(() => location.reload(), 2500);
+
+    } catch (e) {
+        resultado.style.display = 'block';
+        document.getElementById('sefaz-resultado-conteudo').innerHTML = `
+            <div style="background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:14px 16px;font-size:.83rem;color:#991b1b;">
+                ❌ Erro de conexão ao consultar SEFAZ.
+            </div>`;
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 010 8.49m-8.48-.01a6 6 0 010-8.49m11.31-2.82a10 10 0 010 14.14m-14.14 0a10 10 0 010-14.14"/></svg> Consultar SEFAZ';
+    }
+}
+
+// Fechar ao clicar fora
+document.getElementById('modal-verificar-sefaz').addEventListener('click', function(e) {
+    if (e.target === this) fecharVerificarSefaz();
+});
 
 // ── Busca por Chave de Acesso ─────────────────────────────────
 function abrirBuscaChave() {

@@ -306,9 +306,10 @@ function abrirMenuOrc(event, id, numero, status) {
     let left = rect.right - menuW;
     if (left < 8) left = 8;
     if (top + 250 > window.innerHeight - 8) top = rect.top - 250 - 6;
-    menu.style.top     = top + 'px';
-    menu.style.left    = left + 'px';
-    menu.style.display = 'block';
+    menu.style.top           = top + 'px';
+    menu.style.left          = left + 'px';
+    menu.style.display       = 'flex';
+    menu.style.flexDirection = 'column';
 }
 
 function fecharMenuOrc() { document.getElementById('menu-orc-global').style.display = 'none'; }
